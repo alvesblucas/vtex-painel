@@ -80,7 +80,7 @@ Princípio do produto (do dono): o painel não repete o que a VTEX já mostra; e
   - compra sexta 23h → segunda;
   - compra sábado ou domingo → dia-base segunda → **terça**;
   - véspera de feriado nacional: o feriado não conta.
-  - **[PENDENTE — dono]** compra num dia útil depois da `horaLimite`: o dia da compra ainda é o dia-base?
+  - compra num dia útil **depois da `horaLimite`** → o dia-base passa para o próximo dia útil (ex.: horaLimite 14:00, compra terça 15h → prazo **quinta** 14:00). Decisão do dono, por lógica operacional (a hora-limite é a da coleta/bipagem no marketplace), **não confirmada no portal**: no rollout, conferir 1 pedido real comprado depois da hora-limite contra o portal antes de confiar; se o portal mostrar o dia seguinte à compra, inverter a regra (chave `horaLimiteEmpurra: false`).
 - Marketplace = qualquer pedido com `affiliateId` que **não** esteja mapeado para "Site" em `afiliados`.
 - Momento da compra: `marketplaceCreationDate` quando existir; senão `creationDate`.
 - Prazo "do marketplace": `marketplaceLatestShipDate` quando existir em qualquer `customApps` (vence a regra).
