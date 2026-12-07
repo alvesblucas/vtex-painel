@@ -38,6 +38,51 @@ function validarAgenda(agenda, erros) {
   }
   for (const [fonte, v] of Object.entries(agenda)) {
     if (!ehObjeto(v) || typeof v.horasMax !== 'number') erros.push(`agenda.${fonte}.horasMax: deve ser número`);
+    if (ehObjeto(v) && v.expediente !== undefined && !expedienteValido(v.expediente)) {
+      erros.push(`agenda.${fonte}.expediente: esperado { dias: [0-6], inicio: 'HH:MM', fim: 'HH:MM' }`);
+    }
+  }
+}
+
+const ehHora = (h) => typeof h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+
+function expedienteValido(e) {
+  return (
+    ehObjeto(e) &&
+    Array.isArray(e.dias) &&
+    e.dias.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) &&
+    ehHora(e.inicio) &&
+    ehHora(e.fim)
+  );
+}
+
+function validarDespacho(despacho, afiliados, erros) {
+  if (!ehObjeto(despacho)) {
+    erros.push('despacho: deve ser um objeto { marketplaces, chegadaAtrasadaHoras?, feriados? }');
+    return;
+  }
+  const marketplaces = despacho.marketplaces ?? {};
+  if (!ehObjeto(marketplaces)) {
+    erros.push('despacho.marketplaces: deve ser um objeto { afiliado: { diasUteis } }');
+  } else {
+    for (const [afiliado, regra] of Object.entries(marketplaces)) {
+      const base = `despacho.marketplaces.${afiliado}`;
+      if (!ehObjeto(regra)) {
+        erros.push(`${base}: deve ser um objeto { diasUteis, horaLimite?, horaLimiteEmpurra? }`);
+        continue;
+      }
+      if (ehObjeto(afiliados) && afiliados[afiliado] === 'Site') erros.push(`${base}: afiliado do site`);
+      if (!Number.isInteger(regra.diasUteis) || regra.diasUteis < 0) erros.push(`${base}.diasUteis: deve ser inteiro >= 0`);
+      if (regra.horaLimite !== undefined && !ehHora(regra.horaLimite)) erros.push(`${base}.horaLimite: deve ser 'HH:MM' (00:00 a 23:59)`);
+      if (regra.horaLimiteEmpurra !== undefined && typeof regra.horaLimiteEmpurra !== 'boolean') erros.push(`${base}.horaLimiteEmpurra: deve ser booleano`);
+    }
+  }
+  const atraso = despacho.chegadaAtrasadaHoras;
+  if (atraso !== undefined && (typeof atraso !== 'number' || !Number.isFinite(atraso) || atraso < 0)) {
+    erros.push('despacho.chegadaAtrasadaHoras: deve ser número >= 0');
+  }
+  if (despacho.feriados !== undefined && !['brasilapi', 'nenhum'].includes(despacho.feriados)) {
+    erros.push("despacho.feriados: deve ser 'brasilapi' ou 'nenhum'");
   }
 }
 
@@ -61,6 +106,7 @@ export function validarConfig(obj) {
   const abas = o.abas ?? [...ABAS];
   validarAbas(abas, erros);
   if (o.agenda !== undefined) validarAgenda(o.agenda, erros);
+  if (o.despacho !== undefined) validarDespacho(o.despacho, afiliados, erros);
   if (o.dominioPermitido !== undefined && typeof o.dominioPermitido !== 'string') erros.push('dominioPermitido: deve ser texto');
 
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
@@ -73,6 +119,13 @@ export function validarConfig(obj) {
     afiliados: { ...afiliados },
     origens: o.origens.map((x) => [...x]),
     abas: [...abas],
+    despacho: {
+      marketplaces: Object.fromEntries(
+        Object.entries(o.despacho?.marketplaces ?? {}).map(([k, r]) => [k, { ...r, horaLimiteEmpurra: r.horaLimiteEmpurra ?? true }]),
+      ),
+      chegadaAtrasadaHoras: o.despacho?.chegadaAtrasadaHoras ?? 2,
+      feriados: o.despacho?.feriados ?? 'brasilapi',
+    },
   };
   if (o.agenda !== undefined) config.agenda = structuredClone(o.agenda);
   if (o.dominioPermitido !== undefined) config.dominioPermitido = o.dominioPermitido;
