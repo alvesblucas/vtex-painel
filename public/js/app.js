@@ -8,14 +8,15 @@ import { avisoDados, carregando, dadosAte, erroCartao, esc, iniciais, pronto, ro
 
 const ABAS = ROTULOS_ABAS;
 const ADMIN = { usuarios: 'Usuários e permissões' };
-const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'usuarios']);
-const ABAS_COM_FILTRO = ['visao', 'vendas', 'clientes'];
+const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'pedidos', 'usuarios']);
+const ABAS_COM_FILTRO = ['visao', 'vendas', 'clientes', 'pedidos'];
 const LEGADO = '/legado/';
 // Linha abaixo do título de cada aba (vazio = sem subtítulo).
 const SUBTITULOS = {
   visao: 'Resumo das abas e o que precisa de atenção',
   vendas: 'Faturamento, origens, marcas e produtos',
   clientes: 'Novos × recorrentes',
+  pedidos: 'Pedidos de marketplace que faltam faturar e o histórico de prazo',
   usuarios: 'Pessoas, perfis e histórico de mudanças',
 };
 
