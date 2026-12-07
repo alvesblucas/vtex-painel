@@ -40,12 +40,12 @@ export function casosNovos(linha, avisado) {
 
 const iso = (ms) => new Date(ms).toISOString();
 
-async function listar(vtex, extra) {
+async function listar(vtex, extra, mensagemGrande) {
   const saida = [];
   for (let pagina = 1; pagina <= PAGINAS; pagina++) {
     const q = new URLSearchParams({ ...extra, per_page: '100', page: String(pagina) });
     const r = await vtex.get(`/api/oms/pvt/orders?${q}`);
-    if ((r?.paging?.pages ?? 0) > PAGINAS) throw new Error('mais de 3.000 pedidos em aberto; listagem incompleta');
+    if ((r?.paging?.pages ?? 0) > PAGINAS) throw new Error(mensagemGrande);
     saida.push(...(r?.list ?? []));
     if (!r || pagina >= (r.paging?.pages ?? 0)) break;
   }
@@ -82,7 +82,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
   const quando = iso(agoraMs);
   try {
     const desde30 = agoraMs - 30 * DIA_MS;
-    const anos = [...new Set([new Date(desde30).getUTCFullYear(), new Date(agoraMs).getUTCFullYear()])];
+    const anos = [...new Set([new Date(desde30).getUTCFullYear(), new Date(agoraMs).getUTCFullYear(), new Date(agoraMs).getUTCFullYear() + 1])];
     let setFeriados;
     try {
       setFeriados = await feriados(anos);
@@ -94,7 +94,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     const resumos = (await listar(vtex, {
       f_creationDate: `creationDate:[${iso(desde30)} TO ${quando}]`,
       f_status: STATUS_ABERTOS.join(','),
-    })).filter((o) => ehMarketplace(o, cfg));
+    }, 'mais de 3.000 pedidos em aberto; listagem incompleta')).filter((o) => ehMarketplace(o, cfg));
     const pedidos = await abrir(vtex, resumos);
 
     const anteriores = new Map(
@@ -121,7 +121,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     const desde = ultimoOk ? Date.parse(ultimoOk) - 2 * HORA_MS : agoraMs - 7 * DIA_MS;
     const faturadosResumo = (await listar(vtex, {
       f_invoicedDate: `invoicedDate:[${iso(desde)} TO ${quando}]`,
-    })).filter((o) => ehMarketplace(o, cfg));
+    }, 'mais de 3.000 pedidos faturados; listagem incompleta')).filter((o) => ehMarketplace(o, cfg));
     const historico = [];
     for (const p of await abrir(vtex, faturadosResumo)) {
       const { c, compra, prazo, fonte } = calcular(p, cfg, setFeriados, agoraMs);
@@ -157,7 +157,7 @@ export function criarFeriados(cfg, { fetch: f = globalThis.fetch } = {}) {
     if (cfg.despacho.feriados !== 'brasilapi') return new Set();
     const dias = new Set();
     for (const ano of anos) {
-      const r = await f(`https://brasilapi.com.br/api/feriados/v1/${ano}`);
+      const r = await f(`https://brasilapi.com.br/api/feriados/v1/${ano}`, { signal: AbortSignal.timeout(10_000) });
       if (!r.ok) throw new Error(`BrasilAPI ${ano} -> ${r.status}`);
       for (const h of await r.json()) dias.add(h.date);
     }

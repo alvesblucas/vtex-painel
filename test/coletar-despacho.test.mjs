@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATUS_ABERTOS, ehMarketplace, casosNovos, rodarDespacho, lerArgs, tabelaNovos } from '../coletores/coletar-despacho.mjs';
+import { criarFeriados, STATUS_ABERTOS, ehMarketplace, casosNovos, rodarDespacho, lerArgs, tabelaNovos } from '../coletores/coletar-despacho.mjs';
 import { criarD1Falso } from './d1-falso.mjs';
 
 const cfg = {
@@ -201,4 +201,35 @@ test('nenhum dado pessoal no SQL', async () => {
   await rodar(deps);
   assert.equal(sqls.length, 1);
   for (const s of ['fulano@exemplo.com', '12345678909', 'Zeferino', 'Quintanilha']) assert.ok(!sqls[0].includes(s), s);
+});
+
+test('feriados do ano seguinte entram no prazo de fim de ano', async () => {
+  const agora = Date.parse('2026-12-31T15:00:00.000Z');
+  const p = pedido('A-31', 'AAA', '2026-12-31T12:00:00.000Z');
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }), {
+    feriados: async (anos) => (anos.includes(2027) ? new Set(['2027-01-01']) : new Set()),
+  });
+  await rodar(deps, agora);
+  const [l] = await todas(db, 'despacho_aberto');
+  assert.equal(l.prazo, '2027-01-05T02:59:59.000Z');
+});
+
+test('listagem de faturados grande falha com a mensagem certa', async () => {
+  const vtex = vtexFalso();
+  const orig = vtex.get.bind(vtex);
+  vtex.get = async (c) => {
+    const r = await orig(c);
+    return c.includes('f_invoicedDate') ? { ...r, paging: { pages: 31 } } : r;
+  };
+  const { db, deps } = await montar(vtex);
+  await assert.rejects(rodar(deps), /mais de 3\.000 pedidos faturados; listagem incompleta/);
+  assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 0);
+});
+
+test('criarFeriados passa timeout à BrasilAPI', async () => {
+  let opcoes;
+  const f = async (url, o) => { opcoes = o; return { ok: true, json: async () => [{ date: '2027-01-01' }] }; };
+  const set = await criarFeriados({ despacho: { feriados: 'brasilapi' } }, { fetch: f })([2027]);
+  assert.ok(set.has('2027-01-01'));
+  assert.ok(opcoes.signal);
 });
