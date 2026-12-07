@@ -1,0 +1,204 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STATUS_ABERTOS, ehMarketplace, casosNovos, rodarDespacho, lerArgs, tabelaNovos } from '../coletores/coletar-despacho.mjs';
+import { criarD1Falso } from './d1-falso.mjs';
+
+const cfg = {
+  fusoHoras: -3,
+  canalSite: '1',
+  afiliados: { GSM: 'Site' },
+  despacho: { marketplaces: { AAA: { diasUteis: 1 }, BBB: { diasUteis: 2 } }, chegadaAtrasadaHoras: 6, feriados: 'nenhum' },
+};
+const AGORA = Date.parse('2026-12-07T15:00:00.000Z'); // segunda 12:00 local
+const SEGREDOS = ['fulano@exemplo.com', '12345678909', 'Zeferino Quintanilha'];
+
+function pedido(id, afiliado, criado, extra = {}) {
+  return {
+    orderId: id, affiliateId: afiliado, status: 'handling', creationDate: criado, salesChannel: '1',
+    clientProfileData: { email: 'fulano@exemplo.com', document: '12345678909', firstName: 'Zeferino', lastName: 'Quintanilha' },
+    customData: { customApps: [] },
+    ...extra,
+  };
+}
+const comCampos = (p, campos) => ({ ...p, customData: { customApps: [{ id: 'marketplace', fields: campos }] } });
+
+function vtexFalso({ abertos = [], faturados = [], paginas = 1 } = {}) {
+  const chamadas = [];
+  const todos = [...abertos, ...faturados];
+  return {
+    chamadas,
+    async get(caminho) {
+      chamadas.push(caminho);
+      const u = new URL(caminho, 'http://falso');
+      if (u.pathname === '/api/oms/pvt/orders') {
+        const base = u.searchParams.has('f_status') ? abertos : faturados;
+        return {
+          list: base.map((p) => ({ orderId: p.orderId, affiliateId: p.affiliateId, status: p.status })),
+          paging: { pages: paginas },
+        };
+      }
+      const achado = todos.find((p) => p.orderId === u.pathname.split('/').pop());
+      if (!achado) throw new Error(`GET ${u.pathname} -> 404`);
+      return structuredClone(achado);
+    },
+  };
+}
+
+async function montar(vtex, extra = {}) {
+  const db = await criarD1Falso();
+  const sqls = [];
+  const logs = [];
+  const deps = {
+    vtex, cfg,
+    d1: { consulta: (s, p = []) => db.prepare(s).bind(...p).all().then((r) => r.results) },
+    aplicar: async (sql) => { sqls.push(sql); db.exec(sql); },
+    feriados: async () => new Set(),
+    log: (m) => logs.push(m),
+    ...extra,
+  };
+  return { db, deps, sqls, logs };
+}
+const todas = (db, t) => db.prepare(`SELECT * FROM ${t} ORDER BY pedido_id`).all().then((r) => r.results);
+const rodar = (deps, agoraMs = AGORA) => rodarDespacho({ agoraMs, segredos: SEGREDOS }, deps);
+
+test('STATUS_ABERTOS, ehMarketplace e casosNovos', () => {
+  assert.equal(STATUS_ABERTOS.length, 14);
+  assert.equal(ehMarketplace({ affiliateId: 'AAA' }, cfg), true);
+  assert.equal(ehMarketplace({ affiliateId: 'GSM' }, cfg), false);
+  assert.equal(ehMarketplace({ affiliateId: '' }, cfg), false);
+  assert.deepEqual(casosNovos({ situacao: 'hoje', chegou_atrasado: 1 }, 'hoje'), ['chegada']);
+  assert.deepEqual(casosNovos({ situacao: 'no_prazo', chegou_atrasado: 0 }, ''), []);
+  assert.deepEqual(casosNovos({ situacao: 'sem_regra', chegou_atrasado: 0 }, ''), ['sem_regra']);
+});
+
+test('lerArgs e tabelaNovos', () => {
+  assert.deepEqual(lerArgs(['--config', 'c.json', '--saida-novos', 'n.md']), { config: 'c.json', 'saida-novos': 'n.md' });
+  assert.throws(() => lerArgs([]), /--config/);
+  const t = tabelaNovos([{ marketplace: 'AAA', pedido_id: 'X-01', prazo: '2026-12-09T02:59:59.000Z', situacao: 'hoje' }], -3);
+  assert.match(t, /\| AAA \| X-01 \| 2026-12-08 23:59 \| hoje \|/);
+});
+
+test('grava abertos de marketplace e ignora o site', async () => {
+  const a = pedido('A-01', 'AAA', '2026-12-07T12:00:00.000Z');
+  const s = pedido('S-01', 'GSM', '2026-12-07T12:00:00.000Z');
+  const { db, deps } = await montar(vtexFalso({ abertos: [a, s] }));
+  const r = await rodar(deps);
+  assert.equal(r.abertos, 1);
+  const linhas = await todas(db, 'despacho_aberto');
+  assert.equal(linhas.length, 1);
+  assert.equal(linhas[0].pedido_id, 'A-01');
+  assert.equal(linhas[0].prazo_fonte, 'regra');
+  assert.equal(linhas[0].prazo, '2026-12-09T02:59:59.000Z');
+  assert.equal(linhas[0].marketplace, 'AAA');
+  assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
+});
+
+test('prazo do marketplace', async () => {
+  const p = comCampos(pedido('A-02', 'AAA', '2026-12-07T12:00:00.000Z'), { marketplaceLatestShipDate: '2026-12-10T20:00:00.000Z' });
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }));
+  await rodar(deps);
+  const [l] = await todas(db, 'despacho_aberto');
+  assert.equal(l.prazo_fonte, 'marketplace');
+  assert.equal(l.prazo, '2026-12-10T20:00:00.000Z');
+});
+
+test('caso novo sem_regra', async () => {
+  const p = pedido('C-01', 'CCC', '2026-12-07T12:00:00.000Z');
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }));
+  const r = await rodar(deps);
+  const [l] = await todas(db, 'despacho_aberto');
+  assert.equal(l.prazo, null);
+  assert.equal(l.prazo_fonte, 'sem_regra');
+  assert.ok(r.novos[0].flags.includes('sem_regra'));
+  assert.equal(r.novos[0].pedido_id, 'C-01');
+  assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
+});
+
+test('não repete aviso', async () => {
+  const p = pedido('C-01', 'CCC', '2026-12-07T12:00:00.000Z');
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }));
+  assert.equal((await rodar(deps)).novos.length, 1);
+  assert.equal((await rodar(deps)).novos.length, 0);
+  assert.equal((await todas(db, 'despacho_aberto'))[0].avisado, 'sem_regra');
+});
+
+test('atrasado avisa de novo ao mudar de hoje para atrasado', async () => {
+  const p = pedido('A-03', 'AAA', '2026-12-03T12:00:00.000Z'); // quinta: prazo sexta, já passou
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }));
+  await db.exec(
+    "INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) "
+    + "VALUES ('A-03','AAA','x','x',NULL,'regra','handling',0,'hoje','x')",
+  );
+  const r = await rodar(deps);
+  assert.deepEqual(r.novos[0].flags, ['atrasado']);
+  assert.equal((await todas(db, 'despacho_aberto'))[0].avisado, 'hoje,atrasado');
+});
+
+test('chegada atrasada', async () => {
+  const p = comCampos(pedido('B-01', 'BBB', '2026-12-07T12:00:00.000Z'), { marketplaceCreationDate: '2026-12-07T01:00:00.000Z' });
+  const { db, deps } = await montar(vtexFalso({ abertos: [p] }));
+  const r = await rodar(deps);
+  assert.ok(r.novos[0].flags.includes('chegada'));
+  const [l] = await todas(db, 'despacho_aberto');
+  assert.equal(l.chegou_atrasado, 1);
+  assert.equal(l.compra, '2026-12-07T01:00:00.000Z');
+});
+
+test('faturado entra no histórico com folga', async () => {
+  // AAA: compra seg 09:00 local -> prazo ter 23:59:59 local (02:59:59Z de qua); faturado seg 23:30 local (02:30Z de ter)
+  const f = pedido('F-01', 'AAA', '2026-12-07T12:00:00.000Z', { status: 'invoiced', invoicedDate: '2026-12-08T02:30:00.000Z' });
+  const { db, deps } = await montar(vtexFalso({ faturados: [f] }));
+  const r = await rodar(deps);
+  assert.equal(r.faturados, 1);
+  const [h] = await todas(db, 'despacho_historico');
+  assert.equal(h.dia, '2026-12-07');
+  assert.equal(h.folga_min, 1470); // 24h29m59s -> arredonda para 1470
+  assert.equal(h.prazo_fonte, 'regra');
+  assert.equal(h.faturado, '2026-12-08T02:30:00.000Z');
+});
+
+test('histórico desde ultimo_ok - 2 h', async () => {
+  const { db, deps } = await montar(vtexFalso());
+  await db.exec("INSERT INTO coletas (fonte, quando, ok, registros, erro, ultimo_ok) VALUES ('despacho','x',1,0,NULL,'2026-12-07T14:00:00.000Z')");
+  await rodar(deps);
+  const q = deps.vtex.chamadas.find((c) => c.includes('f_invoicedDate'));
+  assert.ok(decodeURIComponent(q.replaceAll('+', ' ')).includes('[2026-12-07T12:00:00.000Z TO 2026-12-07T15:00:00.000Z]'));
+});
+
+test('cancelado sai sem histórico', async () => {
+  const { db, deps } = await montar(vtexFalso());
+  await db.exec(
+    "INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) "
+    + "VALUES ('K-01','AAA','x','x',NULL,'regra','handling',0,'','x')",
+  );
+  const r = await rodar(deps);
+  assert.equal(r.abertos, 0);
+  assert.equal((await todas(db, 'despacho_aberto')).length, 0);
+  assert.equal((await todas(db, 'despacho_historico')).length, 0);
+});
+
+test('feriados indisponíveis', async () => {
+  const { db, deps, logs } = await montar(vtexFalso({ abertos: [pedido('A-01', 'AAA', '2026-12-07T12:00:00.000Z')] }), {
+    feriados: async () => { throw new Error('fora do ar'); },
+  });
+  await rodar(deps);
+  assert.ok(logs.some((l) => l.includes('feriados indisponíveis')));
+  assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
+});
+
+test('listagem grande falha', async () => {
+  const { db, deps } = await montar(vtexFalso({ paginas: 31 }));
+  await assert.rejects(rodar(deps), /mais de 3\.000 pedidos em aberto/);
+  const c = await db.prepare("SELECT ok, erro FROM coletas WHERE fonte='despacho'").first();
+  assert.equal(c.ok, 0);
+  assert.match(c.erro, /listagem incompleta/);
+});
+
+test('nenhum dado pessoal no SQL', async () => {
+  const a = pedido('A-01', 'AAA', '2026-12-07T12:00:00.000Z');
+  const f = pedido('F-01', 'AAA', '2026-12-07T12:00:00.000Z', { status: 'invoiced', invoicedDate: '2026-12-08T02:30:00.000Z' });
+  const { deps, sqls } = await montar(vtexFalso({ abertos: [a], faturados: [f] }));
+  await rodar(deps);
+  assert.equal(sqls.length, 1);
+  for (const s of ['fulano@exemplo.com', '12345678909', 'Zeferino', 'Quintanilha']) assert.ok(!sqls[0].includes(s), s);
+});
