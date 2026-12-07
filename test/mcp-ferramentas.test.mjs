@@ -25,9 +25,9 @@ const rejeitaParametro = (p, re) => assert.rejects(p, (e) => e instanceof ErroPa
 
 beforeEach(() => limparCacheUsuarios());
 
-test('lista: 9 ferramentas, todas com descrição e additionalProperties:false', () => {
+test('lista: 10 ferramentas, todas com descrição e additionalProperties:false', () => {
   const nomes = Object.keys(ferramentas).sort();
-  assert.deepEqual(nomes, ['campanhas', 'clientes', 'opcoes_filtro', 'produtos', 'quem_sou_eu', 'resumo_geral', 'vendas_quebra', 'vendas_resumo', 'vendas_serie']);
+  assert.deepEqual(nomes, ['campanhas', 'clientes', 'opcoes_filtro', 'prazo_despacho', 'produtos', 'quem_sou_eu', 'resumo_geral', 'vendas_quebra', 'vendas_resumo', 'vendas_serie']);
   for (const [n, t] of Object.entries(ferramentas)) {
     assert.ok(t.description.length > 20, n);
     assert.equal(t.inputSchema.type, 'object', n);
@@ -168,4 +168,29 @@ test('descrições: período máximo certo e sem código vazado', () => {
   assert.match(ferramentas.vendas_quebra.description, /categoria ou marca o período máximo é de 120 dias/);
   assert.match(ferramentas.resumo_geral.description, /Período máximo: 60 dias/);
   assert.match(ferramentas.campanhas.description, /Período máximo: 400 dias \(120 com filtro de categoria ou marca\)/);
+});
+
+test('prazo_despacho some sem a aba pedidos', async () => {
+  const db = await banco();
+  await rejeitaParametro(chamar(db, 'prazo_despacho', {}, 'mkt@exemplo.com'), /acesso/);
+});
+
+test('prazo_despacho devolve lista e histórico', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  await db.prepare('INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind('X1', 'AAA', iso(agora - 5 * 3600000), iso(agora - 4 * 3600000), iso(agora - 3600000), 'regra', 'ready-for-handling', 0, '', iso(agora)).run();
+  await db.prepare('INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado, folga_min) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind('H1', 'AAA', '2026-03-03', '2026-03-03T10:00:00.000Z', '2026-03-03T10:00:00.000Z', null, 'regra', '2026-03-03T20:00:00.000Z', 30).run();
+  const r = await chamar(db, 'prazo_despacho', PERIODO);
+  assert.equal(r.pedidos.length, 1);
+  assert.equal(r.pedidos[0].situacao, 'atrasado');
+  assert.equal(r.contagem.atrasado, 1);
+  assert.ok('atualizado' in r);
+  assert.equal(r.historico.length, 1);
+  assert.equal(r.historico[0].marketplace, 'AAA');
+  assert.equal(r.historico[0].pedidos, 1);
+  await rejeitaParametro(chamar(db, 'prazo_despacho', { de: '2025-01-01', ate: '2025-12-31' }), /120/);
+  await rejeitaParametro(chamar(db, 'prazo_despacho', { cmp: 'ano' }), /desconhecido/);
 });

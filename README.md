@@ -8,7 +8,8 @@ Painel de vendas e clientes para lojas VTEX. Roda em Cloudflare Pages + Function
 - Filtros por período, origem, categoria, marca, pagamento, UF, cidade e entrega
 - Login pelo Cloudflare Access, permissões por pessoa e por aba
 - Aviso quando a coleta de dados está atrasada
-- Abas "estoque", "pedidos", "avaliações", "preços" e "saúde" já existem no menu (marcadas "em breve")
+- Aba Pedidos: prazo de despacho dos pedidos de marketplace e histórico por marketplace
+- Abas "estoque", "avaliações", "preços" e "saúde" já existem no menu (marcadas "em breve")
 
 ## Prints
 
@@ -127,6 +128,34 @@ Como a coleta anda:
 
 Arquivos com segredos ou dados da loja (`config.json`, `wrangler.toml`, `.dev.vars`) estão no `.gitignore`.
 
+### Prazo de despacho
+
+A aba Pedidos mostra os pedidos de marketplace ainda não faturados com o prazo de despacho e a situação (atrasado, hoje,
+amanhã, no prazo, sem regra), mais o histórico por marketplace. Precisa da migração `0006`.
+
+No `config.json` do coletor:
+
+```json
+"despacho": { "marketplaces": { "AAA": { "diasUteis": 1, "horaLimite": "14:00" } }, "chegadaAtrasadaHoras": 2, "feriados": "brasilapi" },
+"agenda": { "despacho": { "horasMax": 2, "expediente": { "dias": [1, 2, 3, 4, 5, 6], "inicio": "08:00", "fim": "18:00" } } }
+```
+
+- `despacho.marketplaces`: uma entrada por afiliado (a mesma chave de `afiliados`) com `diasUteis` e, opcionalmente,
+  `horaLimite` / `horaLimiteEmpurra`. Sem regra e sem prazo do marketplace, o pedido aparece como "sem regra".
+- `chegadaAtrasadaHoras` (padrão 2): pedido que chegou à VTEX depois disso da compra recebe a marca "chegou atrasado".
+- `feriados`: `brasilapi` (padrão) ou `nenhum`.
+- `agenda.despacho.expediente`: o aviso de coleta atrasada só vale dentro do expediente (dias 0-6, domingo = 0). O mesmo
+  campo `expediente` funciona em qualquer fonte de `agenda`. No Cloudflare, `AGENDA_JSON` leva o mesmo trecho.
+
+Coletor (lê a lista em aberto da VTEX e grava no D1; escreve `novos=<n>` em `$GITHUB_OUTPUT`):
+
+```bash
+node coletores/coletar-despacho.mjs --config config.json [--saida-novos novos.md]
+```
+
+`--saida-novos` grava uma tabela em Markdown com os pedidos que entraram em atraso desde a última execução (para
+alertas). Agende de hora em hora, por exemplo `cron: '7 * * * *'` no GitHub Actions.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):
@@ -154,7 +183,8 @@ O painel tem um servidor [MCP](https://modelcontextprotocol.io) **só de leitura
 mesmas permissões do painel: abas do perfil e valores em R$ só para quem pode ver.
 
 **Ferramentas:** `quem_sou_eu`, `resumo_geral`, `vendas_resumo`, `vendas_serie`, `vendas_quebra`, `produtos`,
-`clientes`, `campanhas`, `opcoes_filtro`. Valores em reais; período máximo de 400 dias por consulta.
+`clientes`, `campanhas`, `opcoes_filtro`, `prazo_despacho` (só para quem tem a aba Pedidos). Valores em reais; período
+máximo de 400 dias por consulta (120 no histórico do `prazo_despacho`).
 
 **Ligar:**
 1. No Cloudflare Zero Trust, crie uma aplicação Access *self-hosted* **separada** só para o caminho `/mcp`

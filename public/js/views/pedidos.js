@@ -25,7 +25,7 @@ export function tempoRestante(prazoIso, agoraMs) {
 export async function render(el, ctx) {
   ctx.aplicaveis(['periodo']);
   const { raiz } = estrutura(el, 'pedidos', `
-    <section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(5)}</section>
+    <section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(5, 'c5')}</section>
     <section class="card secao" aria-labelledby="t-falta">
       <div class="card-head"><h2 id="t-falta">Falta faturar</h2><span class="sub" data-b="atualizado"></span></div>
       <div data-b="lista"></div>
@@ -69,7 +69,7 @@ function pintarCartoes(el, c) {
     item('Vencem amanhã', 'amanha', 'próximo dia'),
     item('Sem regra', 'sem_regra', 'prazo não definido'),
     item('Chegaram atrasados', 'chegou_atrasado', 'já vieram com prazo vencido'),
-  ], 's3');
+  ], 'c5');
 }
 
 function pintarLista(el, pedidos, fuso) {

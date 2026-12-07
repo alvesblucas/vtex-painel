@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dados FICTÍCIOS para `wrangler pages dev`: 90 dias de pedidos (~40/dia), usuários de exemplo e uma coleta ok.
+// Dados FICTÍCIOS para `wrangler pages dev`: 90 dias de pedidos (~40/dia), usuários de exemplo, uma coleta ok e o prazo de despacho (afiliados AAA/BBB).
 // Determinístico (semente fixa): mesma data de hoje = mesmo SQL.
 //   node scripts/semear-local.mjs > .wrangler/seed.sql
 //   npx wrangler d1 execute painel --local --file .wrangler/seed.sql
@@ -131,7 +131,51 @@ const usuarios = [
   { email: 'gerente@exemplo.com', nome: 'Gerente (exemplo)', perfil: 'gestao', ajustes: null, admin: 1, ativo: 1, criado: new Date(agora).toISOString() },
   { email: 'coord@exemplo.com', nome: 'Coordenação (exemplo)', perfil: 'marketing', ajustes: null, admin: 1, ativo: 1, criado: new Date(agora).toISOString() },
 ];
-const coletas = [{ fonte: 'pedidos', quando: new Date(agora).toISOString(), ok: 1, registros: pedidos.length, erro: null }];
+const coletas = [
+  { fonte: 'pedidos', quando: new Date(agora).toISOString(), ok: 1, registros: pedidos.length, erro: null },
+  { fonte: 'despacho', quando: new Date(agora).toISOString(), ok: 1, registros: 0, erro: null },
+];
+
+// Prazo de despacho (afiliados fictícios AAA/BBB): em aberto cobrindo as 5 situações, relativo a "agora".
+// O dia local do prazo define hoje/amanhã; por isso usa-se meio-dia local de hoje+N (não de "agora"+N horas).
+const meioDia = (n) => inicioDoDiaUtc(somarDias(hoje, n)) + 12 * HORA_MS;
+const noFuturoHoje = Math.max(agora + HORA_MS, Math.min(meioDia(0), agora + 6 * HORA_MS)); // ainda hoje, se der
+const iso = (ms) => new Date(ms).toISOString();
+const ABERTOS = [
+  // [id, marketplace, compra, chegou na VTEX, prazo|null, chegou_atrasado]
+  ['D-1001', 'AAA', agora - 30 * HORA_MS, agora - 29 * HORA_MS, agora - 3 * HORA_MS, 0],
+  ['D-1002', 'BBB', agora - 60 * HORA_MS, agora - 52 * HORA_MS, agora - 20 * HORA_MS, 1],
+  ['D-1003', 'AAA', agora - 8 * HORA_MS, agora - 7 * HORA_MS, noFuturoHoje, 0],
+  ['D-1004', 'BBB', agora - 10 * HORA_MS, agora - 9 * HORA_MS, meioDia(1), 0],
+  ['D-1005', 'AAA', agora - 5 * HORA_MS, agora - 4 * HORA_MS, meioDia(3), 0],
+  ['D-1006', 'AAA', agora - 6 * HORA_MS, agora - 2 * HORA_MS, meioDia(2), 1],
+  ['D-1007', 'BBB', agora - 3 * HORA_MS, agora - 2 * HORA_MS, null, 0],
+];
+const despachoAberto = ABERTOS.map(([id, mkt, compra, chegou, prazo, atrasado]) => ({
+  pedido_id: id, marketplace: mkt, compra: iso(compra), chegou_vtex: iso(chegou), prazo: prazo === null ? null : iso(prazo),
+  prazo_fonte: prazo === null ? 'sem_regra' : 'regra', status: 'ready-for-handling', chegou_atrasado: atrasado,
+  avisado: '', atualizado: iso(agora),
+}));
+
+// Histórico: ~30 dias, 3 a 6 pedidos por dia e marketplace, folga variada (negativa = faturou depois do prazo).
+const despachoHistorico = [];
+for (let d = 30; d >= 1; d--) {
+  const dia = somarDias(hoje, -d);
+  for (const mkt of ['AAA', 'BBB']) {
+    const n = entre(3, 6);
+    for (let k = 0; k < n; k++) {
+      const compra = inicioDoDiaUtc(dia) + entre(8, 17) * HORA_MS;
+      const semRegra = aleatorio() < 0.08;
+      const folga = semRegra ? null : (mkt === 'AAA' ? entre(-180, 1500) : entre(-600, 900));
+      const prazo = semRegra ? null : compra + 24 * HORA_MS;
+      const faturado = semRegra ? compra + entre(6, 40) * HORA_MS : prazo - folga * 60000;
+      despachoHistorico.push({
+        pedido_id: `H${dia.replaceAll('-', '')}-${mkt}-${k + 1}`, marketplace: mkt, dia, compra: iso(compra), chegou_vtex: iso(compra + HORA_MS),
+        prazo: prazo === null ? null : iso(prazo), prazo_fonte: semRegra ? 'sem_regra' : 'regra', faturado: iso(faturado), folga_min: folga,
+      });
+    }
+  }
+}
 
 const partes = [
   '-- Dados fictícios gerados por scripts/semear-local.mjs (só para desenvolvimento local)',
@@ -141,5 +185,9 @@ const partes = [
   upsertSql('itens', itens, ['pedido_id', 'sku']),
   upsertSql('usuarios', usuarios, ['email']),
   upsertSql('coletas', coletas, ['fonte']),
+  'DELETE FROM despacho_aberto',
+  upsertSql('despacho_aberto', despachoAberto, ['pedido_id']),
+  "DELETE FROM despacho_historico WHERE pedido_id LIKE 'H%'",
+  upsertSql('despacho_historico', despachoHistorico, ['pedido_id']),
 ];
 process.stdout.write(`${partes.join(';\n')};\n`);
