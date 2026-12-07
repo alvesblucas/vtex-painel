@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido,
+} from '../coletores/despacho-regras.mjs';
+
+const R1 = { diasUteis: 1 };
+const R14 = { diasUteis: 1, horaLimite: '14:00' };
+const p = (compraIso, regra, extra = {}) => prazoDoPedido({
+  compraIso, prazoMarketplaceIso: null, regra, fusoHoras: -3, feriados: new Set(), ...extra,
+});
+
+test('ehDiaUtil e proximoDiaUtil', () => {
+  const f = new Set(['2026-12-25']);
+  assert.equal(ehDiaUtil('2026-12-07', f), true);
+  assert.equal(ehDiaUtil('2026-12-05', f), false);
+  assert.equal(ehDiaUtil('2026-12-06', f), false);
+  assert.equal(ehDiaUtil('2026-12-25', f), false);
+  assert.equal(proximoDiaUtil('2026-12-04', f), '2026-12-07');
+  assert.equal(proximoDiaUtil('2026-12-24', f), '2026-12-28');
+});
+
+test('quarta 10h → quinta 23:59:59', () => assert.deepEqual(p('2026-12-09T13:00:00Z', R1), { prazo: '2026-12-11T02:59:59.000Z', fonte: 'regra' }));
+test('sexta 23h → segunda', () => assert.equal(p('2026-12-12T02:00:00Z', R1).prazo, '2026-12-15T02:59:59.000Z'));
+test('sábado → terça', () => assert.equal(p('2026-12-05T17:11:00Z', R1).prazo, '2026-12-09T02:59:59.000Z'));
+test('domingo → terça', () => assert.equal(p('2026-12-06T13:48:00Z', R1).prazo, '2026-12-09T02:59:59.000Z'));
+test('hora-limite: terça 13h → quarta 14:00', () => assert.equal(p('2026-12-08T16:00:00Z', R14).prazo, '2026-12-09T17:00:00.000Z'));
+test('hora-limite: terça 15h → quinta 14:00', () => assert.equal(p('2026-12-08T18:00:00Z', R14).prazo, '2026-12-10T17:00:00.000Z'));
+test('horaLimiteEmpurra false: terça 15h → quarta 14:00', () => assert.equal(p('2026-12-08T18:00:00Z', { ...R14, horaLimiteEmpurra: false }).prazo, '2026-12-09T17:00:00.000Z'));
+test('feriado não conta: quinta 24/12 → segunda 28/12', () => assert.equal(p('2026-12-24T13:00:00Z', R1, { feriados: new Set(['2026-12-25']) }).prazo, '2026-12-29T02:59:59.000Z'));
+test('campo do marketplace vence a regra', () => assert.deepEqual(p('2026-12-07T14:08:25Z', R1, { prazoMarketplaceIso: '2026-12-09T02:59:59Z' }), { prazo: '2026-12-09T02:59:59.000Z', fonte: 'marketplace' }));
+test('prazoDoPedido sem regra', () => assert.deepEqual(p('2026-12-07T14:00:00Z', null), { prazo: null, fonte: 'sem_regra' }));
+test('campo inválido usa a regra', () => {
+  const c = camposDoPedido({ orderId: 'X', affiliateId: 'AAA', creationDate: '2026-12-07T14:00:00Z', status: 'handling', customData: { customApps: [{ fields: { marketplaceLatestShipDate: 'lixo' } }] } });
+  assert.equal(c.prazoMarketplace, null);
+});
+
+test('situacao', () => {
+  const agora = Date.parse('2026-12-08T15:00:00Z'); // terça 12h local
+  assert.equal(situacao('2026-12-08T14:00:00Z', agora, -3), 'atrasado');
+  assert.equal(situacao('2026-12-09T02:59:59Z', agora, -3), 'hoje');
+  assert.equal(situacao('2026-12-10T02:59:59Z', agora, -3), 'amanha');
+  assert.equal(situacao('2026-12-11T02:59:59Z', agora, -3), 'no_prazo');
+  assert.equal(situacao(null, agora, -3), 'sem_regra');
+});
+
+test('chegouAtrasado', () => {
+  assert.equal(chegouAtrasado('2026-12-05T17:11:10Z', '2026-12-07T13:23:26Z', 2), true);
+  assert.equal(chegouAtrasado('2026-12-07T14:08:25Z', '2026-12-07T14:12:37Z', 2), false);
+  assert.equal(chegouAtrasado(null, '2026-12-07T14:12:37Z', 2), false);
+});
+
+test('camposDoPedido lê as datas do marketplace em qualquer customApp', () => {
+  const c = camposDoPedido({
+    orderId: 'X-1', affiliateId: 'BBB', creationDate: '2026-12-07T14:00:00Z', status: 'invoiced', invoicedDate: '2026-12-08T10:00:00Z',
+    customData: { customApps: [{ fields: { outro: '1' } }, { fields: { marketplaceCreationDate: '2026-12-07T13:00:00Z', marketplaceLatestShipDate: '2026-12-09T02:59:59Z' } }] },
+  });
+  assert.equal(c.compraMarketplace, '2026-12-07T13:00:00.000Z');
+  assert.equal(c.prazoMarketplace, '2026-12-09T02:59:59.000Z');
+  assert.equal(c.faturado, '2026-12-08T10:00:00.000Z');
+  assert.equal(c.criado, '2026-12-07T14:00:00.000Z');
+});
+
+test('camposDoPedido não lê dados do cliente', () => {
+  const pessoais = ['Fulana Ficticia', '00011122233', 'fulana@exemplo.invalid', '+5500999990000', 'Rua Inexistente 123'];
+  const c = camposDoPedido({
+    orderId: 'X-2', affiliateId: 'CCC', creationDate: '2026-12-07T14:00:00Z', status: 'handling',
+    clientProfileData: { firstName: 'Fulana', lastName: 'Ficticia', document: pessoais[1], email: pessoais[2], phone: pessoais[3] },
+    shippingData: { address: { street: pessoais[4], receiverName: pessoais[0] } },
+  });
+  assert.deepEqual(Object.keys(c), ['id', 'afiliado', 'criado', 'compraMarketplace', 'prazoMarketplace', 'status', 'faturado']);
+  const json = JSON.stringify(c);
+  for (const v of pessoais) assert.ok(!json.includes(v), v);
+});
