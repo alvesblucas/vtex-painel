@@ -50,9 +50,11 @@ function expedienteValido(e) {
   return (
     ehObjeto(e) &&
     Array.isArray(e.dias) &&
+    e.dias.length > 0 &&
     e.dias.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) &&
     ehHora(e.inicio) &&
-    ehHora(e.fim)
+    ehHora(e.fim) &&
+    e.inicio < e.fim
   );
 }
 

@@ -7,8 +7,20 @@ const minutos = (hhmm) => {
 };
 
 // true quando não há expediente definido ou quando agoraMs cai dentro dele no fuso da loja.
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Expediente inválido é tratado como ausente (a validação rigorosa fica em coletores/config.mjs).
+function valido(e) {
+  return (
+    e !== null && typeof e === 'object' &&
+    Array.isArray(e.dias) && e.dias.length > 0 && e.dias.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) &&
+    typeof e.inicio === 'string' && typeof e.fim === 'string' &&
+    HORA.test(e.inicio) && HORA.test(e.fim) && e.inicio < e.fim
+  );
+}
+
 export function dentroDoExpediente(expediente, agoraMs, fusoHoras = -3) {
-  if (!expediente) return true;
+  if (!valido(expediente)) return true;
   const d = new Date(agoraMs + fusoHoras * 3600000);
   const dia = d.getUTCDay();
   const min = d.getUTCHours() * 60 + d.getUTCMinutes();

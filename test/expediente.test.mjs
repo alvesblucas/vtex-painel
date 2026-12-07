@@ -37,3 +37,19 @@ test('usa o dia local, não o UTC', () => {
   // dom 02:00 UTC = sáb 23:00 local
   assert.equal(dentroDoExpediente(exp, Date.UTC(2026, 10, 15, 2, 0), -3), true);
 });
+
+test('expediente inválido é tratado como ausente (true) e nunca lança', () => {
+  const invalidos = [
+    {},
+    { inicio: '08:00', fim: '18:00' },
+    { dias: [], inicio: '08:00', fim: '18:00' },
+    { dias: [1], inicio: 'x', fim: '18:00' },
+    { dias: [1], inicio: '08:00', fim: '25:00' },
+    { dias: [1], inicio: '18:00', fim: '08:00' },
+    { dias: [1], inicio: '08:00', fim: '08:00' },
+    { dias: [7], inicio: '08:00', fim: '18:00' },
+    { dias: 'x', inicio: '08:00', fim: '18:00' },
+    'texto',
+  ];
+  for (const e of invalidos) assert.equal(dentroDoExpediente(e, sab('03:00'), -3), true, JSON.stringify(e));
+});

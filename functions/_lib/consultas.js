@@ -285,7 +285,7 @@ export async function despachoAberto(db) {
   const { results } = await db
     .prepare(
       `SELECT pedido_id, marketplace, compra, prazo, prazo_fonte, status, chegou_atrasado
-       FROM despacho_aberto ORDER BY prazo IS NULL DESC, prazo ASC`,
+       FROM despacho_aberto ORDER BY prazo IS NULL DESC, prazo ASC, pedido_id ASC`,
     )
     .all();
   return results.map((r) => ({ ...r, chegou_atrasado: !!r.chegou_atrasado }));

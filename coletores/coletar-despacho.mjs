@@ -40,27 +40,49 @@ export function casosNovos(linha, avisado) {
 
 const iso = (ms) => new Date(ms).toISOString();
 
+// mensagemGrande null: listagem com mais de PAGINAS páginas devolve null em vez de lançar.
 async function listar(vtex, extra, mensagemGrande) {
   const saida = [];
   for (let pagina = 1; pagina <= PAGINAS; pagina++) {
     const q = new URLSearchParams({ ...extra, per_page: '100', page: String(pagina) });
     const r = await vtex.get(`/api/oms/pvt/orders?${q}`);
-    if ((r?.paging?.pages ?? 0) > PAGINAS) throw new Error(mensagemGrande);
+    if ((r?.paging?.pages ?? 0) > PAGINAS) {
+      if (mensagemGrande === null) return null;
+      throw new Error(mensagemGrande);
+    }
     saida.push(...(r?.list ?? []));
     if (!r || pagina >= (r.paging?.pages ?? 0)) break;
   }
   return [...new Map(saida.map((o) => [o.orderId, o])).values()];
 }
 
-async function abrir(vtex, lista) {
+// Abre o detalhe de cada pedido. Erro por pedido não derruba a coleta: com `usarResumo`, o resumo da
+// listagem substitui o detalhe (se tiver creationDate); sem ele, o pedido é pulado. Só número e motivo curto no log.
+async function abrir(vtex, lista, { usarResumo, stats, log }) {
   const abertos = [];
   let proximo = 0;
   async function trabalhador() {
     while (proximo < lista.length) {
       const resumo = lista[proximo++];
-      const pedido = await vtex.get(`/api/oms/pvt/orders/${resumo.orderId}`);
-      if (!pedido?.orderId) throw new Error('pedido vazio na resposta da OMS');
-      abertos.push(pedido);
+      stats.tentativas++;
+      try {
+        const pedido = await vtex.get(`/api/oms/pvt/orders/${resumo.orderId}`);
+        if (!pedido?.orderId) throw new Error('pedido vazio na resposta da OMS');
+        if (!pedido.creationDate) throw new Error('pedido sem creationDate');
+        abertos.push(pedido);
+      } catch (e) {
+        stats.falhas++;
+        const motivo = String(e?.message ?? e).split('\n')[0].replace(/https?:\/\/\S+/g, '').slice(0, 80);
+        if (usarResumo && resumo.creationDate) {
+          log(`Aviso: detalhe do pedido ${resumo.orderId} indisponível (${motivo}); usando o resumo da listagem.`);
+          abertos.push({
+            orderId: resumo.orderId, affiliateId: resumo.affiliateId, creationDate: resumo.creationDate,
+            status: resumo.status, salesChannel: resumo.salesChannel,
+          });
+        } else {
+          log(`Aviso: pedido ${resumo.orderId} pulado (${motivo}).`);
+        }
+      }
     }
   }
   await Promise.all(Array.from({ length: PARALELO }, trabalhador));
@@ -95,7 +117,8 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
       f_creationDate: `creationDate:[${iso(desde30)} TO ${quando}]`,
       f_status: STATUS_ABERTOS.join(','),
     }, 'mais de 3.000 pedidos em aberto; listagem incompleta')).filter((o) => ehMarketplace(o, cfg));
-    const pedidos = await abrir(vtex, resumos);
+    const stats = { tentativas: 0, falhas: 0 };
+    const pedidos = await abrir(vtex, resumos, { usarResumo: true, stats, log });
 
     const anteriores = new Map(
       (await d1.consulta('SELECT pedido_id, avisado FROM despacho_aberto')).map((r) => [r.pedido_id, r.avisado ?? '']),
@@ -118,19 +141,29 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     }
 
     const { ultimo_ok: ultimoOk } = (await d1.consulta("SELECT ultimo_ok FROM coletas WHERE fonte = 'despacho'"))[0] ?? {};
-    const desde = ultimoOk ? Date.parse(ultimoOk) - 2 * HORA_MS : agoraMs - 7 * DIA_MS;
-    const faturadosResumo = (await listar(vtex, {
+    const desde = ultimoOk
+      ? Math.max(Date.parse(ultimoOk) - 2 * HORA_MS, agoraMs - 3 * DIA_MS)
+      : agoraMs - 2 * DIA_MS;
+    const faturadosLista = await listar(vtex, {
       f_invoicedDate: `invoicedDate:[${iso(desde)} TO ${quando}]`,
-    }, 'mais de 3.000 pedidos faturados; listagem incompleta')).filter((o) => ehMarketplace(o, cfg));
+    }, null);
     const historico = [];
-    for (const p of await abrir(vtex, faturadosResumo)) {
-      const { c, compra, prazo, fonte } = calcular(p, cfg, setFeriados, agoraMs);
-      if (!c.faturado) continue;
-      historico.push({
-        pedido_id: c.id, marketplace: canalDe(p, cfg), dia: diaLocal(c.faturado, cfg.fusoHoras), compra,
-        chegou_vtex: c.criado, prazo, prazo_fonte: fonte, faturado: c.faturado,
-        folga_min: prazo ? Math.round((Date.parse(prazo) - Date.parse(c.faturado)) / 60000) : null,
-      });
+    if (faturadosLista === null) {
+      log('Aviso: histórico com mais de 3.000 pedidos faturados; pulado nesta execução.');
+    } else {
+      const faturadosResumo = faturadosLista.filter((o) => ehMarketplace(o, cfg));
+      for (const p of await abrir(vtex, faturadosResumo, { usarResumo: false, stats, log })) {
+        const { c, compra, prazo, fonte } = calcular(p, cfg, setFeriados, agoraMs);
+        if (!c.faturado) continue;
+        historico.push({
+          pedido_id: c.id, marketplace: canalDe(p, cfg), dia: diaLocal(c.faturado, cfg.fusoHoras), compra,
+          chegou_vtex: c.criado, prazo, prazo_fonte: fonte, faturado: c.faturado,
+          folga_min: prazo ? Math.round((Date.parse(prazo) - Date.parse(c.faturado)) / 60000) : null,
+        });
+      }
+    }
+    if (stats.tentativas > 0 && stats.falhas > stats.tentativas / 2) {
+      throw new Error(`${stats.falhas} de ${stats.tentativas} detalhes de pedido falharam`);
     }
 
     const partes = ['DELETE FROM despacho_aberto'];
@@ -179,13 +212,16 @@ export function lerArgs(argv) {
   return args;
 }
 
+const MOTIVOS = { atrasado: 'Atrasado', hoje: 'Vence hoje', chegada: 'Chegou atrasado à VTEX', sem_regra: 'Sem regra de prazo' };
+
 export function tabelaNovos(novos, fusoHoras) {
-  const linhas = ['| Marketplace | Pedido | Prazo (local) | Situação |', '| --- | --- | --- | --- |'];
+  const linhas = ['| Marketplace | Pedido | Prazo (local) | Motivo |', '| --- | --- | --- | --- |'];
   for (const n of novos) {
     const prazo = n.prazo
       ? new Date(Date.parse(n.prazo) + fusoHoras * HORA_MS).toISOString().slice(0, 16).replace('T', ' ')
-      : '-';
-    linhas.push(`| ${n.marketplace} | ${n.pedido_id} | ${prazo} | ${n.situacao} |`);
+      : 'sem prazo';
+    const motivo = (n.flags ?? []).map((f) => MOTIVOS[f] ?? f).join(', ');
+    linhas.push(`| ${n.marketplace} | ${n.pedido_id} | ${prazo} | ${motivo} |`);
   }
   return `${linhas.join('\n')}\n`;
 }

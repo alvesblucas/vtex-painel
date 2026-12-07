@@ -106,3 +106,14 @@ test('histórico: só sem_regra dá porcentagens nulas; respeita o período', as
   assert.equal(corpo.marketplaces[0].pctAtrasados, null);
   assert.equal(corpo.marketplaces[0].pctUltimas2h, null);
 });
+
+test('lista desempata por pedido_id (sem prazo e prazos iguais)', async () => {
+  const db = await banco();
+  const igual = iso(Date.now() + 5 * HORA);
+  await aberto(db, 'z9', 'CCC', null);
+  await aberto(db, 'a1', 'CCC', null);
+  await aberto(db, 'y8', 'AAA', igual);
+  await aberto(db, 'b2', 'AAA', igual);
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'z9', 'b2', 'y8']);
+});

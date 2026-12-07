@@ -22,6 +22,20 @@ export function tempoRestante(prazoIso, agoraMs) {
   return `${atrasado ? 'atrasado há' : 'faltam'} ${t}`;
 }
 
+// Texto do estado vazio: sem coleta concluída ainda não dá para dizer que não há pedidos.
+export function mensagemVazia(atualizado) {
+  return atualizado ? 'Nenhum pedido de marketplace aguardando faturamento.' : 'Coleta de despacho ainda não concluída.';
+}
+
+// "Atualizado às HH:MM" se a coleta é de hoje (dia local); senão "Atualizado em dd/mm às HH:MM".
+export function rotuloAtualizado(atualizado, agoraMs, fuso) {
+  if (!atualizado || Number.isNaN(Date.parse(atualizado))) return '';
+  const hora = quando(atualizado, fuso).slice(-5);
+  const dia = (ms) => new Date(ms + fuso * 3600000).toISOString().slice(0, 10);
+  if (dia(Date.parse(atualizado)) === dia(agoraMs)) return `Atualizado às ${hora}`;
+  return `Atualizado em ${quando(atualizado, fuso).slice(0, 5)} às ${hora}`;
+}
+
 export async function render(el, ctx) {
   ctx.aplicaveis(['periodo']);
   const { raiz } = estrutura(el, 'pedidos', `
@@ -46,12 +60,12 @@ export async function render(el, ctx) {
   };
   const fuso = Number.isFinite(ctx.eu?.fusoHoras) ? ctx.eu.fusoHoras : -3;
   await Promise.all([
-    bloco(b('cartoes'), ctx, { carregar: obter, pintar: (d) => pintarCartoes(b('cartoes'), d.contagem ?? {}) }),
+    bloco(b('cartoes'), ctx, { carregar: obter, pintar: (d) => pintarCartoes(b('cartoes'), d.contagem ?? {}, Boolean(d.atualizado)) }),
     bloco(b('lista'), ctx, {
       carregar: obter,
       pintar: (d) => {
-        b('atualizado').textContent = d.atualizado ? `Atualizado às ${quando(d.atualizado, fuso).slice(-5)}` : '';
-        pintarLista(b('lista'), d.pedidos ?? [], fuso);
+        b('atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
+        pintarLista(b('lista'), d.pedidos ?? [], fuso, mensagemVazia(d.atualizado));
       },
     }),
     bloco(b('historico'), ctx, {
@@ -61,20 +75,27 @@ export async function render(el, ctx) {
   ]);
 }
 
-function pintarCartoes(el, c) {
-  const item = (rotulo, k, sub) => ({ rotulo, icone: 'pedidos', valor: int(c[k] ?? 0), contagem: `desp-${k}`, numero: c[k] ?? 0, formatar: int, sub });
-  pintarFileira(el, [
+// Sem coleta concluída não há contagem confiável: mostra '—' em vez de zeros.
+export function itensCartoes(c, temColeta) {
+  const item = (rotulo, k, sub) => (temColeta
+    ? { rotulo, icone: 'pedidos', valor: int(c[k] ?? 0), contagem: `desp-${k}`, numero: c[k] ?? 0, formatar: int, sub }
+    : { rotulo, icone: 'pedidos', valor: '—', contagem: `desp-${k}`, sub });
+  return [
     item('Atrasados', 'atrasado', 'prazo já passou'),
     item('Vencem hoje', 'hoje', 'ainda dá tempo'),
     item('Vencem amanhã', 'amanha', 'próximo dia'),
     item('Sem regra', 'sem_regra', 'prazo não definido'),
-    item('Chegaram atrasados', 'chegou_atrasado', 'já vieram com prazo vencido'),
-  ], 'c5');
+    item('Chegada atrasada', 'chegou_atrasado', 'chegaram à VTEX horas após a compra'),
+  ];
 }
 
-function pintarLista(el, pedidos, fuso) {
+function pintarCartoes(el, c, temColeta) {
+  pintarFileira(el, itensCartoes(c, temColeta), 'c5');
+}
+
+function pintarLista(el, pedidos, fuso, vazio) {
   if (!pedidos.length) {
-    semDados(el, 'Nenhum pedido de marketplace aguardando faturamento.');
+    semDados(el, vazio);
     return;
   }
   const agora = Date.now();

@@ -153,8 +153,7 @@ Coletor (lê a lista em aberto da VTEX e grava no D1; escreve `novos=<n>` em `$G
 node coletores/coletar-despacho.mjs --config config.json [--saida-novos novos.md]
 ```
 
-`--saida-novos` grava uma tabela em Markdown com os pedidos que entraram em atraso desde a última execução (para
-alertas). Agende de hora em hora, por exemplo `cron: '7 * * * *'` no GitHub Actions.
+`--saida-novos` grava uma tabela em Markdown com os pedidos com caso novo desde a última execução (atrasado, vence hoje, chegou atrasado à VTEX ou sem regra), paraalertas. Agende de hora em hora, por exemplo `cron: '7 * * * *'` no GitHub Actions.
 
 ## Atualizando
 

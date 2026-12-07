@@ -92,7 +92,8 @@ test('agenda.despacho.expediente válido preservado', () => {
 });
 
 test('agenda.despacho.expediente inválido -> erro', () => {
-  for (const e of [{ dias: [7], inicio: '08:00', fim: '18:00' }, { dias: [1], inicio: '8h', fim: '18:00' }]) {
+  for (const e of [{ dias: [7], inicio: '08:00', fim: '18:00' }, { dias: [1], inicio: '8h', fim: '18:00' },
+    { dias: [], inicio: '08:00', fim: '18:00' }, { dias: [1], inicio: '18:00', fim: '08:00' }, { dias: [1], inicio: '08:00', fim: '08:00' }]) {
     const o = exemplo(); o.agenda.despacho = { horasMax: 2, expediente: e };
     assert.throws(() => validarConfig(o), /agenda\.despacho\.expediente/);
   }
