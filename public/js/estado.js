@@ -145,3 +145,9 @@ export function comLista(filtros, lista, valores, cidadesPorUf) {
   if (totalSelecionado(novo) > MAX_VALORES_TOTAL) return null;
   return lista === 'uf' ? limparCidades(novo, cidadesPorUf) : novo;
 }
+
+// Número do selo no menu (casos do site não conferidos): vazio no zero ou inválido, '99+' acima de 99.
+export function textoSelo(total) {
+  if (!Number.isFinite(total) || total <= 0) return '';
+  return total > 99 ? '99+' : String(Math.trunc(total));
+}

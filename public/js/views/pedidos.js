@@ -1,4 +1,5 @@
-// Pedidos de marketplace: o que falta faturar (prazo de despacho) e o histórico de prazo por marketplace.
+// Pedidos: os do site travados, sem rastreio ou duplicados (com Conferido), o que falta faturar dos
+// marketplaces (prazo de despacho) e o histórico de prazo por marketplace.
 import { esc, int, num1, pill, quando } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, pintarFileira, semDados } from './comum.js';
 
@@ -69,9 +70,85 @@ export function rotuloAtualizado(atualizado, agoraMs, fuso) {
   return `Atualizado em ${quando(atualizado, fuso).slice(0, 5)} às ${hora}`;
 }
 
+// ---------- pedidos do site (travados, sem rastreio, duplicados) ----------
+const linkPedido = (id, admin) => (admin
+  ? `<a href="${esc(admin + id)}" target="_blank" rel="noopener">${esc(id)} ↗</a>`
+  : esc(id));
+const horasUteisTxt = (h) => (h == null ? '—' : `${num1(h)}h úteis`);
+const duracaoTxt = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`);
+
+// Botão do Conferido; conferido mostra quem (antes do @) e a hora.
+function botaoConferido(chave, conferido, fuso) {
+  if (!conferido) return `<button type="button" class="btn-conferir" data-chave="${esc(chave)}" data-conferido="true">Conferido</button>`;
+  const quem = String(conferido.quem ?? '').split('@')[0];
+  return `<span class="muted conferido-por">Conferido por ${esc(quem)} às ${esc(quando(conferido.quando, fuso).slice(-5))}</span>
+    <button type="button" class="btn-conferir" data-chave="${esc(conferido.chave ?? chave)}" data-conferido="false">Desfazer</button>`;
+}
+
+export function linhaCasoSite(c, admin, fuso = -3) {
+  const caso = c.frete ? `${c.rotulo} (${c.frete})` : c.rotulo;
+  return `<tr${c.conferido ? ' class="conferido"' : ''}>
+      <td class="num">${linkPedido(c.pedido_id, admin)}</td>
+      <td>${esc(caso)}</td>
+      <td class="num">${esc(horasUteisTxt(c.horas))}</td>
+      <td class="num">${esc(quando(c.desde, fuso))}</td>
+      <td class="acao">${botaoConferido(c.chave, c.conferido, fuso)}</td>
+    </tr>`;
+}
+
+export function itemDuplicado(d, admin, fuso = -3) {
+  const links = d.pedidos.map((id) => linkPedido(id, admin)).join(' e ');
+  return `<li${d.conferido ? ' class="conferido"' : ''}><span>${links} — ${esc(duracaoTxt(d.minutos ?? 0))} de diferença</span>
+    <span class="acao">${botaoConferido(d.chave, d.conferido, fuso)}</span></li>`;
+}
+
+export const textoAzul = (n) => (n > 0 ? `Azul Cargo: ${n} faturado(s) sem rastreio (problema conhecido da integração)` : '');
+
+export const mensagemVaziaSite = (atualizado) => (atualizado
+  ? 'Nenhum pedido do site travado, sem rastreio ou duplicado.'
+  : 'Coleta dos pedidos do site ainda não concluída.');
+
+export function itensCartoesSite(c, temColeta) {
+  const item = (rotulo, k, sub) => (temColeta
+    ? { rotulo, icone: 'pedidos', valor: int(c[k] ?? 0), contagem: `site-${k}`, numero: c[k] ?? 0, formatar: int, sub }
+    : { rotulo, icone: 'pedidos', valor: '—', contagem: `site-${k}`, sub });
+  return [
+    item('Travados', 'travado', 'integração ou manuseio'),
+    item('Sem rastreio', 'sem_rastreio', 'faturados por transportadora'),
+    item('Duplicados', 'duplicado', 'mesmo cliente e itens em 24h'),
+  ];
+}
+
+export const CABECALHO_SITE = ['Pedido', 'Caso', 'Parado há', 'Desde', ''];
+
+function pintarSite(el, d, fuso) {
+  const temCasos = d.casos?.length || d.duplicados?.length;
+  const azul = textoAzul(d.azul ?? 0);
+  if (!temCasos) {
+    semDados(el, mensagemVaziaSite(d.atualizado));
+    if (azul) el.insertAdjacentHTML('beforeend', `<p class="muted nota-site">${esc(azul)}</p>`);
+    return;
+  }
+  const tabela = d.casos.length
+    ? `<div class="tabela-wrap"><table class="tabela-despacho tabela-site">
+      <thead><tr>${CABECALHO_SITE.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
+      <tbody>${d.casos.map((c) => linhaCasoSite(c, d.admin, fuso)).join('')}</tbody></table></div>`
+    : '';
+  const dups = d.duplicados.length
+    ? `<h3 class="sub-site">Possíveis duplicados <span class="muted">(confira antes de cancelar)</span></h3>
+      <ul class="lista-dup">${d.duplicados.map((x) => itemDuplicado(x, d.admin, fuso)).join('')}</ul>`
+    : '';
+  el.innerHTML = `${tabela}${dups}${azul ? `<p class="muted nota-site">${esc(azul)}</p>` : ''}`;
+}
+
 export async function render(el, ctx) {
   ctx.aplicaveis(['periodo']);
   const { raiz } = estrutura(el, 'pedidos', `
+    <section class="card secao" aria-labelledby="t-site">
+      <div class="card-head"><h2 id="t-site">Pedidos do site</h2><span class="sub" data-b="site-atualizado"></span></div>
+      <div data-b="site-cartoes">${cartoesEsqueleto(3, 's4')}</div>
+      <div data-b="site"></div>
+    </section>
     <section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(5, 'c5')}</section>
     <section class="card secao" aria-labelledby="t-falta">
       <div class="card-head"><h2 id="t-falta">Falta faturar e aguardando coleta</h2>
@@ -111,7 +188,41 @@ export async function render(el, ctx) {
     sel.innerHTML = `<option value="">Todos</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
     sel.value = nomes.includes(atual) ? atual : '';
   };
+  // Pedidos do site: uma consulta alimenta cartões e lista; o Conferido grava e repinta só esta parte.
+  let site = null;
+  const obterSite = () => {
+    site ??= ctx.api('/api/pedidos/site').catch((e) => {
+      site = null;
+      throw e;
+    });
+    return site;
+  };
+  const pintarParteSite = (d) => {
+    pintarFileira(b('site-cartoes'), itensCartoesSite(d.contagem ?? {}, Boolean(d.atualizado)), 's4');
+    b('site-atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
+    pintarSite(b('site'), d, fuso);
+  };
+  b('site').addEventListener('click', async (ev) => {
+    const botao = ev.target.closest('button[data-chave]');
+    if (!botao) return;
+    botao.disabled = true;
+    try {
+      await ctx.api('/api/pedidos/site/conferido', null, { metodo: 'POST', corpo: { chave: botao.dataset.chave, conferido: botao.dataset.conferido === 'true' } });
+      site = null;
+      pintarParteSite(await obterSite());
+      ctx.atualizarSelo?.();
+    } catch {
+      botao.disabled = false;
+      botao.textContent = 'Tente de novo';
+    }
+  });
   await Promise.all([
+    bloco(b('site'), ctx, {
+      carregar: obterSite,
+      pintar: pintarParteSite,
+      // Falhou: os cartões saem do carregando e mostram '—'; o erro e o "Tentar de novo" ficam na lista.
+      aoFalhar: () => pintarFileira(b('site-cartoes'), itensCartoesSite({}, false), 's4'),
+    }),
     bloco(b('cartoes'), ctx, {
       carregar: obter,
       pintar: (d) => pintarCartoes(b('cartoes'), contarSituacoes(filtrarPorMarketplace(d.pedidos ?? [], sel.value)), Boolean(d.atualizado)),

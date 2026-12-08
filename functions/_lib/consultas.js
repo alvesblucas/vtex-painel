@@ -336,3 +336,41 @@ export async function despachoHistorico(db, { de, ate }) {
   }
   return saida.sort((a, b) => b.pedidos - a.pedidos);
 }
+
+// Pedidos do site (travados, sem rastreio, duplicados): casos da última coleta + o que foi marcado como conferido.
+// A contagem conta só os não conferidos (duplicado por grupo); a chave do conferido inclui a etapa.
+export async function pedidosSite(db, rotulos, chaveCaso) {
+  const [{ results: linhas }, { results: conferidos }, azul] = await Promise.all([
+    db.prepare('SELECT pedido_id, tipo, etapa, horas, desde, frete, grupo, minutos FROM site_casos').all(),
+    db.prepare('SELECT chave, quem, quando FROM site_conferidos').all(),
+    db.prepare("SELECT valor FROM site_resumo WHERE chave = 'azul'").first(),
+  ]);
+  const porChave = new Map(conferidos.map((c) => [c.chave, { quem: c.quem, quando: c.quando }]));
+  const casos = linhas
+    .filter((l) => l.tipo !== 'duplicado')
+    .map((l) => {
+      const chave = chaveCaso(l);
+      return { tipo: l.tipo, pedido_id: l.pedido_id, etapa: l.etapa, rotulo: rotulos[l.etapa] ?? l.etapa, horas: l.horas, desde: l.desde, frete: l.frete, chave, conferido: porChave.get(chave) ?? null };
+    })
+    .sort((a, b) => Boolean(a.conferido) - Boolean(b.conferido) || (b.horas ?? 0) - (a.horas ?? 0) || a.pedido_id.localeCompare(b.pedido_id));
+  const grupos = new Map();
+  for (const l of linhas.filter((x) => x.tipo === 'duplicado')) {
+    const g = grupos.get(l.grupo) ?? { grupo: l.grupo, pedidos: l.grupo.split('+'), minutos: l.minutos, chave: chaveCaso(l) };
+    grupos.set(l.grupo, g);
+  }
+  // Grupo que encolheu (um pedido saiu da janela de 48h) segue conferido se todos os pedidos dele estavam num
+  // grupo já conferido; grupo com pedido novo volta a contar.
+  const confDup = conferidos.filter((c) => c.chave.startsWith('dup:')).map((c) => ({ ids: new Set(c.chave.slice(4).split('+')), quem: c.quem, quando: c.quando, chave: c.chave }));
+  const herdado = (g) => {
+    const c = confDup.find((x) => g.pedidos.every((id) => x.ids.has(id)));
+    return c ? { quem: c.quem, quando: c.quando, chave: c.chave } : null;
+  };
+  const duplicados = [...grupos.values()].map((g) => ({ ...g, conferido: porChave.get(g.chave) ?? herdado(g) }));
+  const pendente = (x) => !x.conferido;
+  const contagem = {
+    travado: casos.filter((c) => c.tipo === 'travado' && pendente(c)).length,
+    sem_rastreio: casos.filter((c) => c.tipo === 'sem_rastreio' && pendente(c)).length,
+    duplicado: duplicados.filter(pendente).length,
+  };
+  return { casos, duplicados, azul: azul?.valor ?? 0, contagem };
+}

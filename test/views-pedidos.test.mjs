@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -97,4 +97,51 @@ test('etiqueta da Amazon na linha: liberada ou a partir de quando', () => {
   assert.match(ok, /st-ok[^]*Etiqueta liberada/);
   const outro = linhaPedido({ ...base, marketplace: 'Panvel', pedido_id: 'PVL-1', etiqueta: null }, agora, -3);
   assert.doesNotMatch(outro, /Etiqueta/);
+});
+
+const ADMIN = 'https://tfchmj.myvtex.com/admin/orders/';
+const CASO = { tipo: 'travado', pedido_id: '1672001026661-01', etapa: 'handling', rotulo: 'Em manuseio (separação/NF)', horas: 6.2, desde: '2026-12-08T11:05:00.000Z', frete: null, chave: '1672001026661-01:handling', conferido: null };
+
+test('linhaCasoSite: link só com admin, horas úteis, botão Conferido', () => {
+  const l = linhaCasoSite(CASO, ADMIN, -3);
+  assert.match(l, /href="https:\/\/tfchmj\.myvtex\.com\/admin\/orders\/1672001026661-01" target="_blank" rel="noopener"/);
+  assert.match(l, /Em manuseio \(separação\/NF\)/);
+  assert.match(l, /6,2h úteis/);
+  assert.match(l, /08\/12 08:05/);
+  assert.match(l, /data-chave="1672001026661-01:handling" data-conferido="true"[^>]*>Conferido</);
+  assert.doesNotMatch(l, /class="conferido"/);
+  assert.doesNotMatch(linhaCasoSite(CASO, null, -3), /href=/);
+  const sem = linhaCasoSite({ ...CASO, tipo: 'sem_rastreio', etapa: 'invoiced', rotulo: 'Faturado sem rastreio', frete: 'Jadlog' }, ADMIN, -3);
+  assert.match(sem, /Faturado sem rastreio \(Jadlog\)/);
+});
+
+test('linhaCasoSite conferido: Desfazer, quem e quando, classe conferido', () => {
+  const l = linhaCasoSite({ ...CASO, conferido: { quem: 'gestao@exemplo.com', quando: '2026-12-08T17:10:00.000Z' } }, ADMIN, -3);
+  assert.match(l, /class="conferido"/);
+  assert.match(l, /Conferido por gestao às 14:10/);
+  assert.match(l, /data-conferido="false"[^>]*>Desfazer</);
+});
+
+test('itemDuplicado: um link por pedido, diferença em horas e botão', () => {
+  const d = itemDuplicado({ grupo: 'A-01+B-01+C-01', pedidos: ['A-01', 'B-01', 'C-01'], minutos: 180, chave: 'dup:A-01+B-01+C-01', conferido: null }, ADMIN);
+  assert.equal((d.match(/<a /g) || []).length, 3);
+  assert.match(d, /3h00 de diferença/);
+  assert.match(d, /data-chave="dup:A-01\+B-01\+C-01"/);
+  assert.match(itemDuplicado({ grupo: 'A+B', pedidos: ['A', 'B'], minutos: 45, chave: 'dup:A+B', conferido: null }, null), /45 min de diferença/);
+});
+
+test('textoAzul, mensagemVaziaSite e itensCartoesSite', () => {
+  assert.equal(textoAzul(0), '');
+  assert.equal(textoAzul(4), 'Azul Cargo: 4 faturado(s) sem rastreio (problema conhecido da integração)');
+  assert.equal(mensagemVaziaSite(null), 'Coleta dos pedidos do site ainda não concluída.');
+  assert.equal(mensagemVaziaSite('2026-12-08T15:00:00Z'), 'Nenhum pedido do site travado, sem rastreio ou duplicado.');
+  const sem = itensCartoesSite({ travado: 2, sem_rastreio: 1, duplicado: 0 }, false);
+  assert.deepEqual(sem.map((i) => [i.rotulo, i.valor]), [['Travados', '—'], ['Sem rastreio', '—'], ['Duplicados', '—']]);
+  const com = itensCartoesSite({ travado: 2, sem_rastreio: 1, duplicado: 0 }, true);
+  assert.deepEqual(com.map((i) => i.valor), ['2', '1', '0']);
+});
+
+test('itemDuplicado com conferido herdado: Desfazer usa a chave do grupo conferido', () => {
+  const d = itemDuplicado({ grupo: 'B+C', pedidos: ['B', 'C'], minutos: 60, chave: 'dup:B+C', conferido: { quem: 'g@x.com', quando: '2026-12-08T17:10:00.000Z', chave: 'dup:A+B+C' } }, null, -3);
+  assert.match(d, /data-chave="dup:A\+B\+C" data-conferido="false"/);
 });
