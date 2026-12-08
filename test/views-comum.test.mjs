@@ -1,7 +1,8 @@
 // Peças comuns das views: esqueleto dos KPIs com os nomes do morph entre abas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cartoesEsqueleto } from '../public/js/views/comum.js';
+import { cartoesEsqueleto, htmlSubAbas } from '../public/js/views/comum.js';
+import { filtrosPadrao, intervaloDe } from '../public/js/estado.js';
 
 const nomes = (html) => [...html.matchAll(/view-transition-name: (kpi-[a-z]+)/g)].map((m) => m[1]);
 
@@ -66,4 +67,27 @@ test('pintarFileira remonta quando a estrutura muda (quantidade, classe ou nome)
     pintarFileira(el, lista, 's6');
     assert.equal(el.innerHTML, '<div class="grade cartoes"><div class="card s6"></div><div class="card s6"></div></div>');
   }
+});
+
+test('htmlSubAbas: links #aba/sub, só a atual selecionada, número alerta quando > 0 e texto escapado', () => {
+  const html = htmlSubAbas('estoque', [
+    { id: 'comprar', rotulo: 'Comprar', n: 38, alerta: true },
+    { id: 'pedido-feito', rotulo: 'Pedido <feito>', n: 0 },
+    { id: 'voltaram', rotulo: 'Voltaram' },
+  ], 'pedido-feito');
+  assert.match(html, /role="tablist"/);
+  assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
+  assert.match(html, /href="#estoque\/pedido-feito"[^>]*aria-selected="true"/);
+  assert.match(html, /href="#estoque"[^>]*aria-selected="false"/); // a primeira não leva a sub no link
+  assert.match(html, /class="n n-alerta">38</);
+  assert.match(html, /class="n">0</);
+  assert.match(html, /Pedido &lt;feito&gt;/);
+  assert.equal((html.match(/class="n/g) ?? []).length, 2); // sem número quando n não vem
+});
+
+test('htmlSubAbas mantém os filtros (período) nos links das sub-abas', () => {
+  const f = { ...filtrosPadrao('2026-12-08'), periodo: '7d', ...intervaloDe('7d', '2026-12-08') };
+  const html = htmlSubAbas('pedidos', [{ id: 'site', rotulo: 'Site' }, { id: 'historico', rotulo: 'Histórico' }], 'site', f);
+  assert.match(html, /href="#pedidos\?p=7d"/);
+  assert.match(html, /href="#pedidos\/historico\?p=7d"/);
 });

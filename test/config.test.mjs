@@ -98,3 +98,12 @@ test('agenda.despacho.expediente inválido -> erro', () => {
     assert.throws(() => validarConfig(o), /agenda\.despacho\.expediente/);
   }
 });
+
+test('estoque.host: opcional; quando dado, precisa ser https', () => {
+  const o = exemplo();
+  assert.equal(validarConfig(o).estoque, undefined);
+  o.estoque = { host: 'https://loja.exemplo.com/' };
+  assert.deepEqual(validarConfig(o).estoque, { host: 'https://loja.exemplo.com' });
+  o.estoque = { host: 'http://loja.exemplo.com' };
+  assert.throws(() => validarConfig(o), /estoque\.host/);
+});

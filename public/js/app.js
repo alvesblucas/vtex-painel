@@ -8,7 +8,7 @@ import { avisoDados, carregando, dadosAte, erroCartao, esc, iniciais, pronto, ro
 
 const ABAS = ROTULOS_ABAS;
 const ADMIN = { usuarios: 'Usuários e permissões' };
-const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'pedidos', 'usuarios']);
+const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'estoque', 'pedidos', 'usuarios']);
 const ABAS_COM_FILTRO = ['visao', 'vendas', 'clientes', 'pedidos'];
 const LEGADO = '/legado/';
 // Linha abaixo do título de cada aba (vazio = sem subtítulo).
@@ -16,6 +16,7 @@ const SUBTITULOS = {
   visao: 'Resumo das abas e o que precisa de atenção',
   vendas: 'Faturamento, origens, marcas e produtos',
   clientes: 'Novos × recorrentes',
+  estoque: 'Mais vendidos sem estoque no site e o que já foi pedido ao fornecedor',
   pedidos: 'Pedidos do site travados ou duplicados e o prazo dos marketplaces',
   usuarios: 'Pessoas, perfis e histórico de mudanças',
 };
@@ -38,8 +39,8 @@ function permitidas() {
   return lista;
 }
 
-function irPara(aba, filtros) {
-  const h = montarHash(aba, filtros);
+function irPara(aba, filtros, sub) {
+  const h = montarHash(aba, filtros, sub);
   if (h !== window.location.hash) window.location.hash = h;
 }
 
@@ -78,7 +79,7 @@ function falhaInicial(e) {
 function montarShell() {
   const loja = eu.loja?.nome || 'Painel';
   const link = (a) => `<li><a href="#${a}" data-aba="${a}">${icone(a)}
-      <span class="menu-rotulo">${esc(rotuloDe(a))}</span>${IMPLEMENTADAS.has(a) ? '' : '<span class="selo">em breve</span>'}${a === 'pedidos' ? '<span class="selo-num" data-selo hidden></span>' : ''}</a></li>`;
+      <span class="menu-rotulo">${esc(rotuloDe(a))}</span>${IMPLEMENTADAS.has(a) ? '' : '<span class="selo">em breve</span>'}${SELOS[a] ? `<span class="selo-num" data-selo="${a}" hidden></span>` : ''}</a></li>`;
   const grupos = gruposVisiveis(permitidas()).map((g) => `<div class="menu-sep" id="grupo-${g.id}">${esc(g.titulo)}</div>
         <ul class="menu" aria-labelledby="grupo-${g.id}">${g.abas.map(link).join('')}</ul>`).join('');
   const perfil = `${eu.superAdmin ? 'Super admin' : eu.perfil || '—'}${eu.admin && !eu.superAdmin ? ' · admin' : ''}`;
@@ -143,20 +144,27 @@ function montarShell() {
   avisoDados(el.avisos, eu.coletas ?? [], eu.agenda ?? {}, { fusoHoras: fuso() });
 }
 
-// Número no item Pedidos do menu: casos do site não conferidos. Erro ou zero = sem selo, sem aviso.
+// Números no menu: Pedidos = casos do site não conferidos; Estoque = mais vendidos sem estoque que faltam pedir.
+// Erro ou zero = sem selo, sem aviso.
 const SELO_MS = 5 * 60_000;
+const SELOS = {
+  pedidos: ['/api/pedidos/site/contagem', 'caso(s) do site para conferir'],
+  estoque: ['/api/estoque/contagem', 'produto(s) sem estoque para pedir'],
+};
 async function atualizarSelo() {
-  const selo = raiz.querySelector('[data-selo]');
-  if (!selo || !eu?.abas?.includes('pedidos')) return;
-  let texto = '';
-  try {
-    texto = textoSelo((await api('/api/pedidos/site/contagem'))?.total);
-  } catch {
-    texto = '';
-  }
-  selo.textContent = texto;
-  selo.hidden = !texto;
-  selo.setAttribute('aria-label', texto ? `${texto} caso(s) do site para conferir` : '');
+  await Promise.all(Object.entries(SELOS).map(async ([aba, [caminho, rotulo]]) => {
+    const selo = raiz.querySelector(`[data-selo="${aba}"]`);
+    if (!selo || !eu?.abas?.includes(aba)) return;
+    let texto = '';
+    try {
+      texto = textoSelo((await api(caminho))?.total);
+    } catch {
+      texto = '';
+    }
+    selo.textContent = texto;
+    selo.hidden = !texto;
+    selo.setAttribute('aria-label', texto ? `${texto} ${rotulo}` : '');
+  }));
 }
 
 // Remontar a barra fecha um popover aberto: só remonta quando algo que ela mostra mudou.
@@ -179,7 +187,7 @@ function desenharBarra() {
     opcoes,
     aplicaveis: aplicaveisAtuais,
     hoje: hoje(),
-    aoMudar: (f) => irPara(rota.aba, f),
+    aoMudar: (f) => irPara(rota.aba, f, rota.sub),
   });
 }
 
@@ -219,7 +227,7 @@ async function rotear() {
     window.location.replace(montarHash(lista[0], lido.filtros));
     return;
   }
-  const canonico = montarHash(lido.aba, lido.filtros);
+  const canonico = montarHash(lido.aba, lido.filtros, lido.sub);
   if (canonico !== window.location.hash) window.history.replaceState(null, '', canonico);
 
   const primeira = !rota;
@@ -237,6 +245,7 @@ async function rotear() {
   const ctx = {
     eu,
     aba: rota.aba,
+    sub: rota.sub,
     rotulo: rotuloDe(rota.aba),
     filtros: rota.filtros,
     opcoes,
@@ -248,7 +257,7 @@ async function rotear() {
     aplicarFiltro(chave, valor) {
       if (!LISTAS.includes(chave) || rota.filtros[chave].includes(valor)) return;
       const novo = comLista(rota.filtros, chave, [...rota.filtros[chave], valor], opcoes?.cidades);
-      if (novo) irPara(rota.aba, novo);
+      if (novo) irPara(rota.aba, novo, rota.sub);
     },
     aplicaveis(conjunto) {
       if (meu !== controle) return;

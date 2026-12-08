@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERIODOS, LISTAS, intervaloDe, lerHash, montarHash, hojeLocal, filtrosPadrao, paramsDosFiltros, rotuloPeriodo,
-  comLista, diasEntre, MAX_VALORES_TOTAL, textoSelo } from '../public/js/estado.js';
+  comLista, diasEntre, MAX_VALORES_TOTAL, textoSelo, SUBS } from '../public/js/estado.js';
 import { LISTAS as LISTAS_API, lerFiltros } from '../functions/_lib/filtros.js';
 
 const HOJE = '2026-11-13';
@@ -130,4 +130,29 @@ test('textoSelo: vazio no zero ou inválido, 99+ acima de 99', () => {
   assert.equal(textoSelo(-1), '');
   assert.equal(textoSelo(3), '3');
   assert.equal(textoSelo(120), '99+');
+});
+
+test('sub-abas: lerHash lê #aba/sub e cai na primeira quando falta ou é inválida', () => {
+  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
+  assert.equal(lerHash('#estoque/pedido-feito', HOJE).sub, 'pedido-feito');
+  assert.equal(lerHash('#estoque/pedido-feito', HOJE).aba, 'estoque');
+  assert.equal(lerHash('#pedidos', HOJE).sub, 'site');
+  assert.equal(lerHash('#pedidos/xyz', HOJE).sub, 'site');
+  assert.equal(lerHash('#pedidos/xyz', HOJE).aba, 'pedidos');
+  const h = lerHash('#pedidos/historico?p=7d', HOJE);
+  assert.equal(h.sub, 'historico');
+  assert.equal(h.filtros.periodo, '7d');
+  assert.equal('sub' in lerHash('#vendas', HOJE), false);
+  assert.equal(lerHash('#vendas/x', HOJE).aba, 'vendas');
+});
+
+test('sub-abas: montarHash põe a sub só quando não é a primeira (ida e volta)', () => {
+  const f = filtrosPadrao(HOJE);
+  assert.equal(montarHash('pedidos', f, 'site'), '#pedidos');
+  assert.equal(montarHash('pedidos', f, 'historico'), '#pedidos/historico');
+  assert.equal(montarHash('pedidos', { ...f, periodo: '7d', ...intervaloDe('7d', HOJE) }, 'historico'), '#pedidos/historico?p=7d');
+  assert.equal(montarHash('estoque', f, 'voltaram'), '#estoque/voltaram');
+  assert.equal(montarHash('vendas', f, 'voltaram'), '#vendas');
+  const ida = lerHash('#estoque/voltaram', HOJE);
+  assert.equal(montarHash(ida.aba, ida.filtros, ida.sub), '#estoque/voltaram');
 });

@@ -110,6 +110,9 @@ export function validarConfig(obj) {
   if (o.agenda !== undefined) validarAgenda(o.agenda, erros);
   if (o.despacho !== undefined) validarDespacho(o.despacho, afiliados, erros);
   if (o.dominioPermitido !== undefined && typeof o.dominioPermitido !== 'string') erros.push('dominioPermitido: deve ser texto');
+  if (o.estoque !== undefined && (!ehObjeto(o.estoque) || typeof o.estoque.host !== 'string' || !/^https:\/\/[^\s/]+\/?$/.test(o.estoque.host))) {
+    erros.push('estoque.host: endereço da loja com https:// (ex.: https://www.minhaloja.com.br)');
+  }
 
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
@@ -131,6 +134,7 @@ export function validarConfig(obj) {
   };
   if (o.agenda !== undefined) config.agenda = structuredClone(o.agenda);
   if (o.dominioPermitido !== undefined) config.dominioPermitido = o.dominioPermitido;
+  if (o.estoque !== undefined) config.estoque = { host: o.estoque.host.replace(/\/$/, '') };
   return config;
 }
 
