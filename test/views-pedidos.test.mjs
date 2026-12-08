@@ -1,36 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_FONTE, ROTULO_SITUACAO, tempoRestante, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
 
-test('tempoRestante: faltam horas e minutos', () => {
-  assert.equal(tempoRestante(em(200), AGORA), 'faltam 3 h 20 min');
-  assert.equal(tempoRestante(em(180), AGORA), 'faltam 3 h');
-  assert.equal(tempoRestante(em(45), AGORA), 'faltam 45 min');
-});
-
-test('tempoRestante: 24 h ou mais usa dias e horas', () => {
-  assert.equal(tempoRestante(em(28 * 60), AGORA), 'faltam 1 d 4 h');
-  assert.equal(tempoRestante(em(48 * 60), AGORA), 'faltam 2 d');
-});
-
-test('tempoRestante: atrasado', () => {
-  assert.equal(tempoRestante(em(-125), AGORA), 'atrasado há 2 h');
-  assert.equal(tempoRestante(em(-27 * 60), AGORA), 'atrasado há 1 d 3 h');
-  assert.equal(tempoRestante(em(-45), AGORA), 'atrasado há 45 min');
-  assert.equal(tempoRestante(em(-48 * 60), AGORA), 'atrasado há 2 d');
-});
-
-test('tempoRestante: sem prazo ou inválido', () => {
-  assert.equal(tempoRestante(null, AGORA), '—');
-  assert.equal(tempoRestante('lixo', AGORA), '—');
-});
-
 test('rótulos de situação e fonte', () => {
   assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso' });
-  assert.deepEqual(ROTULO_FONTE, { marketplace: 'do marketplace', regra: 'calculado', sem_regra: 'sem regra' });
 });
 
 test('mensagemVazia: coleta ainda não concluída x lista realmente vazia', () => {
@@ -88,7 +64,20 @@ test('mensagemVazia com filtro ativo', () => {
 
 test('textoFaturado: hora do faturamento (dia local); outro dia mostra a data', () => {
   const agora = Date.parse('2026-12-08T17:00:00Z'); // 14:00 BRT
-  assert.equal(textoFaturado('2026-12-08T14:32:00Z', agora, -3), 'faturado às 11:32');
-  assert.equal(textoFaturado('2026-12-08T01:30:00Z', agora, -3), 'faturado em 07/12 às 22:30');
-  assert.equal(textoFaturado(null, agora, -3), '—');
+  assert.equal(textoFaturado('2026-12-08T14:32:00Z', agora, -3), 'Faturado às 11:32');
+  assert.equal(textoFaturado('2026-12-08T01:30:00Z', agora, -3), 'Faturado em 07/12 às 22:30');
+  assert.equal(textoFaturado(null, agora, -3), 'Faturado');
+});
+
+test('lista compacta: 6 colunas, sem tempo restante e sem origem do prazo', () => {
+  assert.deepEqual(CABECALHO_LISTA, ['Marketplace', 'Pedido', 'Compra', 'Prazo', 'Status', 'Situação']);
+  const agora = Date.parse('2026-12-08T17:00:00Z');
+  const aberto = linhaPedido({ marketplace: 'Panvel', pedido_id: 'PVL-1', compra: '2026-12-07T22:37:00Z', prazo: '2026-12-09T02:59:00Z', prazo_fonte: 'regra', status: 'handling', situacao: 'hoje', chegou_atrasado: false }, agora, -3);
+  assert.equal((aberto.match(/<td/g) || []).length, 6);
+  assert.doesNotMatch(aberto, /calculado|do marketplace|faltam/);
+  assert.match(aberto, /08\/12 23:59/);
+  assert.match(aberto, /Em manuseio/);
+  const fat = linhaPedido({ marketplace: 'Raia', pedido_id: 'RDM-1', compra: '2026-12-07T22:37:00Z', prazo: '2026-12-09T02:59:00Z', prazo_fonte: 'regra', status: 'invoiced', situacao: 'faturado', faturado: '2026-12-08T14:32:00Z', chegou_atrasado: false }, agora, -3);
+  assert.match(fat, /Faturado às 11:32/);
+  assert.match(fat, /class="faturado"/);
 });

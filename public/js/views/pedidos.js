@@ -6,7 +6,6 @@ export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
   faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso',
 };
-export const ROTULO_FONTE = { marketplace: 'do marketplace', regra: 'calculado', sem_regra: 'sem regra' };
 const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso' }; // as demais: neutra (fora)
 const FATURADO = new Set(['faturado', 'faturado_atrasado']);
 
@@ -34,29 +33,13 @@ export function contarSituacoes(pedidos) {
   return c;
 }
 
-// Tempo até o prazo (ou desde que passou), arredondado para baixo em minutos.
-export function tempoRestante(prazoIso, agoraMs) {
-  const prazo = Date.parse(prazoIso ?? '');
-  if (!prazoIso || Number.isNaN(prazo)) return '—';
-  const atrasado = prazo < agoraMs;
-  const min = Math.floor(Math.abs(prazo - agoraMs) / 60000);
-  const d = Math.floor(min / 1440);
-  const h = Math.floor((min % 1440) / 60);
-  const m = min % 60;
-  let t;
-  if (d > 0) t = `${d} d${h ? ` ${h} h` : ''}`;
-  else if (h > 0) t = `${h} h${!atrasado && m ? ` ${m} min` : ''}`;
-  else t = `${m} min`;
-  return `${atrasado ? 'atrasado há' : 'faltam'} ${t}`;
-}
-
-// Faturados: no lugar do tempo restante, quando a nota saiu ("faturado às HH:MM"; outro dia leva a data).
+// Status dos faturados com a hora da nota ("Faturado às HH:MM"; outro dia leva a data).
 export function textoFaturado(faturadoIso, agoraMs, fuso) {
   const ms = Date.parse(faturadoIso ?? '');
-  if (Number.isNaN(ms)) return '—';
+  if (Number.isNaN(ms)) return 'Faturado';
   const [data, hora] = quando(faturadoIso, fuso).split(' ');
   const dia = (x) => new Date(x + fuso * 3600000).toISOString().slice(0, 10);
-  return dia(ms) === dia(agoraMs) ? `faturado às ${hora}` : `faturado em ${data} às ${hora}`;
+  return dia(ms) === dia(agoraMs) ? `Faturado às ${hora}` : `Faturado em ${data} às ${hora}`;
 }
 
 // Texto do estado vazio: sem coleta concluída ainda não dá para dizer que não há pedidos.
@@ -155,29 +138,32 @@ function pintarCartoes(el, c, temColeta) {
   pintarFileira(el, itensCartoes(c, temColeta), 'c5');
 }
 
+export const CABECALHO_LISTA = ['Marketplace', 'Pedido', 'Compra', 'Prazo', 'Status', 'Situação'];
+
+// Uma linha da lista (compacta: sem tempo restante nem origem do prazo, para a Situação caber sem rolar).
+export function linhaPedido(p, agora, fuso) {
+  const sit = p.situacao;
+  const faturado = FATURADO.has(sit);
+  const selo = p.chegou_atrasado ? ' <span class="pill st-aviso"><i aria-hidden="true"></i>chegou atrasado</span>' : '';
+  return `<tr${faturado ? ' class="faturado"' : ''}>
+      <td>${esc(p.marketplace)}</td>
+      <td class="num">${esc(p.pedido_id)}</td>
+      <td class="num">${esc(quando(p.compra, fuso))}</td>
+      <td class="num">${esc(quando(p.prazo, fuso))}</td>
+      <td class="st">${esc(faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
+      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}</td>
+    </tr>`;
+}
+
 function pintarLista(el, pedidos, fuso, vazio) {
   if (!pedidos.length) {
     semDados(el, vazio);
     return;
   }
   const agora = Date.now();
-  const corpo = pedidos.map((p) => {
-    const sit = p.situacao;
-    const faturado = FATURADO.has(sit);
-    const selo = p.chegou_atrasado ? ' <span class="pill st-aviso"><i aria-hidden="true"></i>chegou atrasado</span>' : '';
-    return `<tr${faturado ? ' class="faturado"' : ''}>
-      <td>${esc(p.marketplace)}</td>
-      <td class="num">${esc(p.pedido_id)}</td>
-      <td class="num">${esc(quando(p.compra, fuso))}</td>
-      <td class="num">${esc(quando(p.prazo, fuso))} <span class="muted">${esc(ROTULO_FONTE[p.prazo_fonte] ?? '')}</span></td>
-      <td class="st">${esc(faturado ? textoFaturado(p.faturado, agora, fuso) : tempoRestante(p.prazo, agora))}</td>
-      <td class="st">${esc(rotuloStatus(p.status))}</td>
-      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}</td>
-    </tr>`;
-  }).join('');
+  const corpo = pedidos.map((p) => linhaPedido(p, agora, fuso)).join('');
   el.innerHTML = `<div class="tabela-wrap"><table class="tabela-despacho">
-    <thead><tr><th scope="col">Marketplace</th><th scope="col">Pedido</th><th scope="col">Compra</th><th scope="col">Prazo</th>
-      <th scope="col">Tempo restante</th><th scope="col">Status</th><th scope="col">Situação</th></tr></thead>
+    <thead><tr>${CABECALHO_LISTA.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${corpo}</tbody></table></div>`;
 }
 
