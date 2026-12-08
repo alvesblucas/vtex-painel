@@ -132,6 +132,8 @@ Arquivos com segredos ou dados da loja (`config.json`, `wrangler.toml`, `.dev.va
 
 A aba Pedidos mostra os pedidos de marketplace ainda não faturados com o prazo de despacho e a situação (atrasado, hoje,
 amanhã, no prazo, sem regra), mais o histórico por marketplace. Precisa da migração `0006`.
+Pedidos faturados continuam na lista como "Aguardando coleta" até o fim do dia do prazo (ou do faturamento, se
+faturou depois do prazo), porque a VTEX não sabe quando o marketplace coletou; há filtro por marketplace.
 
 No `config.json` do coletor:
 

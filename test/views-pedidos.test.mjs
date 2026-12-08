@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_FONTE, ROTULO_SITUACAO, tempoRestante, mensagemVazia, rotuloAtualizado, itensCartoes } from '../public/js/views/pedidos.js';
+import { ROTULO_FONTE, ROTULO_SITUACAO, tempoRestante, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -29,7 +29,7 @@ test('tempoRestante: sem prazo ou inválido', () => {
 });
 
 test('rótulos de situação e fonte', () => {
-  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra' });
+  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso' });
   assert.deepEqual(ROTULO_FONTE, { marketplace: 'do marketplace', regra: 'calculado', sem_regra: 'sem regra' });
 });
 
@@ -55,4 +55,33 @@ test('cartões: rótulo curto e subtítulo de chegada atrasada; sem dados mostra
   assert.equal(c.valor, '2');
   const vazio = itensCartoes({}, false);
   assert.ok(vazio.every((i) => i.valor === '—'));
+});
+
+test('rotuloStatus traduz e mantém desconhecido', () => {
+  assert.equal(rotuloStatus('handling'), 'Em manuseio');
+  assert.equal(rotuloStatus('ready-for-handling'), 'Pronto p/ manuseio');
+  assert.equal(rotuloStatus('payment-approved'), 'Pagamento aprovado');
+  assert.equal(rotuloStatus('invoiced'), 'Faturado');
+  assert.equal(rotuloStatus('xyz-novo'), 'xyz-novo');
+});
+
+test('filtrarPorMarketplace e contarSituacoes', () => {
+  const ps = [
+    { marketplace: 'Amazon', situacao: 'hoje', chegou_atrasado: true },
+    { marketplace: 'Raia', situacao: 'faturado', chegou_atrasado: false },
+    { marketplace: 'Raia', situacao: 'faturado_atrasado', chegou_atrasado: false },
+  ];
+  assert.equal(filtrarPorMarketplace(ps, '').length, 3);
+  assert.equal(filtrarPorMarketplace(ps, 'Raia').length, 2);
+  assert.deepEqual(contarSituacoes(ps), { atrasado: 0, hoje: 1, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 2 });
+});
+
+test('cartões: Aguardando coleta no lugar de Sem regra', () => {
+  const r = itensCartoes({ faturado: 3 }, true).map((i) => i.rotulo);
+  assert.deepEqual(r, ['Atrasados', 'Vencem hoje', 'Vencem amanhã', 'Faturados', 'Chegada atrasada']);
+  assert.equal(itensCartoes({ faturado: 3 }, true)[3].sub, 'aguardando coleta');
+});
+
+test('mensagemVazia com filtro ativo', () => {
+  assert.equal(mensagemVazia('2026-12-07T15:00:00Z', 'Raia'), 'Nenhum pedido deste marketplace.');
 });

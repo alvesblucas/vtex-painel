@@ -2,9 +2,37 @@
 import { esc, int, num1, pill, quando } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, pintarFileira, semDados } from './comum.js';
 
-export const ROTULO_SITUACAO = { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra' };
+export const ROTULO_SITUACAO = {
+  atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
+  faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso',
+};
 export const ROTULO_FONTE = { marketplace: 'do marketplace', regra: 'calculado', sem_regra: 'sem regra' };
-const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso' }; // as demais: neutra (fora)
+const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso' }; // as demais: neutra (fora)
+const FATURADO = new Set(['faturado', 'faturado_atrasado']);
+
+// Status da OMS em português; código desconhecido aparece cru.
+export const ROTULO_STATUS = {
+  'order-created': 'Pedido criado', 'order-accepted': 'Pedido aceito', 'on-order-completed': 'Pedido concluído',
+  'payment-pending': 'Pagamento pendente', 'waiting-for-order-authorization': 'Aguardando autorização',
+  'approve-payment': 'Aprovando pagamento', 'payment-approved': 'Pagamento aprovado', 'window-to-cancel': 'Janela de cancelamento',
+  'ready-for-handling': 'Pronto p/ manuseio', 'start-handling': 'Iniciando manuseio', handling: 'Em manuseio',
+  'waiting-for-seller-decision': 'Aguardando vendedor', 'waiting-for-sellers-confirmation': 'Aguardando confirmação',
+  'waiting-ffmt-authorization': 'Aguardando autorização de envio', invoiced: 'Faturado',
+};
+export const rotuloStatus = (codigo) => ROTULO_STATUS[codigo] ?? String(codigo ?? '');
+
+export const filtrarPorMarketplace = (pedidos, marketplace) => (marketplace ? pedidos.filter((p) => p.marketplace === marketplace) : pedidos);
+
+// Mesma contagem da API, refeita no navegador depois do filtro.
+export function contarSituacoes(pedidos) {
+  const c = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0 };
+  for (const p of pedidos) {
+    if (FATURADO.has(p.situacao)) c.faturado++;
+    else if (p.situacao in c) c[p.situacao]++;
+    if (p.chegou_atrasado) c.chegou_atrasado++;
+  }
+  return c;
+}
 
 // Tempo até o prazo (ou desde que passou), arredondado para baixo em minutos.
 export function tempoRestante(prazoIso, agoraMs) {
@@ -23,8 +51,9 @@ export function tempoRestante(prazoIso, agoraMs) {
 }
 
 // Texto do estado vazio: sem coleta concluída ainda não dá para dizer que não há pedidos.
-export function mensagemVazia(atualizado) {
-  return atualizado ? 'Nenhum pedido de marketplace aguardando faturamento.' : 'Coleta de despacho ainda não concluída.';
+export function mensagemVazia(atualizado, marketplace = '') {
+  if (!atualizado) return 'Coleta de despacho ainda não concluída.';
+  return marketplace ? 'Nenhum pedido deste marketplace.' : 'Nenhum pedido de marketplace aguardando faturamento.';
 }
 
 // "Atualizado às HH:MM" se a coleta é de hoje (dia local); senão "Atualizado em dd/mm às HH:MM".
@@ -41,7 +70,10 @@ export async function render(el, ctx) {
   const { raiz } = estrutura(el, 'pedidos', `
     <section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(5, 'c5')}</section>
     <section class="card secao" aria-labelledby="t-falta">
-      <div class="card-head"><h2 id="t-falta">Falta faturar</h2><span class="sub" data-b="atualizado"></span></div>
+      <div class="card-head"><h2 id="t-falta">Falta faturar e aguardando coleta</h2>
+        <div class="card-head-acoes"><label class="filtro-select"><span class="filtro-rotulo">Marketplace</span>
+          <select data-b="mkt" aria-label="Filtrar por marketplace"><option value="">Todos</option></select></label>
+          <span class="sub" data-b="atualizado"></span></div></div>
       <div data-b="lista"></div>
     </section>
     <section class="card secao" aria-labelledby="t-hist">
@@ -59,13 +91,34 @@ export async function render(el, ctx) {
     return pedido;
   };
   const fuso = Number.isFinite(ctx.eu?.fusoHoras) ? ctx.eu.fusoHoras : -3;
+  // Filtro por marketplace só no navegador: repinta cartões e lista com a resposta já carregada.
+  const sel = b('mkt');
+  let dados = null;
+  const repintar = () => {
+    if (!dados) return;
+    const lista = filtrarPorMarketplace(dados.pedidos ?? [], sel.value);
+    pintarCartoes(b('cartoes'), contarSituacoes(lista), Boolean(dados.atualizado));
+    pintarLista(b('lista'), lista, fuso, mensagemVazia(dados.atualizado, sel.value));
+  };
+  sel.addEventListener('change', repintar);
+  const preencherFiltro = (pedidos) => {
+    const atual = sel.value;
+    const nomes = [...new Set(pedidos.map((p) => p.marketplace))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+    sel.innerHTML = `<option value="">Todos</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
+    sel.value = nomes.includes(atual) ? atual : '';
+  };
   await Promise.all([
-    bloco(b('cartoes'), ctx, { carregar: obter, pintar: (d) => pintarCartoes(b('cartoes'), d.contagem ?? {}, Boolean(d.atualizado)) }),
+    bloco(b('cartoes'), ctx, {
+      carregar: obter,
+      pintar: (d) => pintarCartoes(b('cartoes'), contarSituacoes(filtrarPorMarketplace(d.pedidos ?? [], sel.value)), Boolean(d.atualizado)),
+    }),
     bloco(b('lista'), ctx, {
       carregar: obter,
       pintar: (d) => {
+        dados = d;
+        preencherFiltro(d.pedidos ?? []);
         b('atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
-        pintarLista(b('lista'), d.pedidos ?? [], fuso, mensagemVazia(d.atualizado));
+        repintar();
       },
     }),
     bloco(b('historico'), ctx, {
@@ -84,7 +137,7 @@ export function itensCartoes(c, temColeta) {
     item('Atrasados', 'atrasado', 'prazo já passou'),
     item('Vencem hoje', 'hoje', 'ainda dá tempo'),
     item('Vencem amanhã', 'amanha', 'próximo dia'),
-    item('Sem regra', 'sem_regra', 'prazo não definido'),
+    item('Faturados', 'faturado', 'aguardando coleta'),
     item('Chegada atrasada', 'chegou_atrasado', 'chegaram à VTEX horas após a compra'),
   ];
 }
@@ -101,20 +154,21 @@ function pintarLista(el, pedidos, fuso, vazio) {
   const agora = Date.now();
   const corpo = pedidos.map((p) => {
     const sit = p.situacao;
+    const faturado = FATURADO.has(sit);
     const selo = p.chegou_atrasado ? ' <span class="pill st-aviso"><i aria-hidden="true"></i>chegou atrasado</span>' : '';
-    return `<tr>
+    return `<tr${faturado ? ' class="faturado"' : ''}>
       <td>${esc(p.marketplace)}</td>
       <td class="num">${esc(p.pedido_id)}</td>
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))} <span class="muted">${esc(ROTULO_FONTE[p.prazo_fonte] ?? '')}</span></td>
-      <td>${esc(tempoRestante(p.prazo, agora))}</td>
-      <td>${esc(p.status)}</td>
+      <td>${esc(faturado ? '—' : tempoRestante(p.prazo, agora))}</td>
+      <td class="st">${esc(rotuloStatus(p.status))}</td>
       <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}</td>
     </tr>`;
   }).join('');
-  el.innerHTML = `<div class="tabela-wrap"><table>
+  el.innerHTML = `<div class="tabela-wrap"><table class="tabela-despacho">
     <thead><tr><th scope="col">Marketplace</th><th scope="col">Pedido</th><th scope="col">Compra</th><th scope="col">Prazo</th>
-      <th scope="col">Tempo restante</th><th scope="col">Status VTEX</th><th scope="col">Situação</th></tr></thead>
+      <th scope="col">Tempo restante</th><th scope="col">Status</th><th scope="col">Situação</th></tr></thead>
     <tbody>${corpo}</tbody></table></div>`;
 }
 
@@ -132,7 +186,7 @@ function pintarHistorico(el, marketplaces) {
     <td class="r num">${pctTxt(m.pctUltimas2h)}</td>
     <td class="r num">${pctTxt(m.pctAtrasados)}</td>
   </tr>`).join('');
-  el.innerHTML = `<div class="tabela-wrap"><table>
+  el.innerHTML = `<div class="tabela-wrap"><table class="tabela-despacho">
     <thead><tr><th scope="col">Marketplace</th><th scope="col" class="r">Pedidos</th><th scope="col" class="r">Mediana até faturar (h)</th>
       <th scope="col" class="r">% nas últimas 2 h</th><th scope="col" class="r">% atrasados</th></tr></thead>
     <tbody>${corpo}</tbody></table></div>`;

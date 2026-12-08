@@ -177,6 +177,15 @@ for (let d = 30; d >= 1; d--) {
   }
 }
 
+// Faturados hoje, ainda na lista como "aguardando coleta": um antes do prazo (amanhã) e um depois do prazo.
+for (const [k, mkt, prazo, faturado] of [[1, 'AAA', meioDia(1), agora - HORA_MS], [2, 'BBB', agora - 3 * HORA_MS, agora - HORA_MS]]) {
+  const compra = agora - 20 * HORA_MS;
+  despachoHistorico.push({
+    pedido_id: `HFAT-${k}`, marketplace: mkt, dia: hoje, compra: iso(compra), chegou_vtex: iso(compra + HORA_MS),
+    prazo: iso(prazo), prazo_fonte: 'regra', faturado: iso(faturado), folga_min: Math.round((prazo - faturado) / 60000),
+  });
+}
+
 const partes = [
   '-- Dados fictícios gerados por scripts/semear-local.mjs (só para desenvolvimento local)',
   "DELETE FROM itens WHERE pedido_id LIKE 'F%'",
