@@ -398,6 +398,12 @@ th button::after { content: attr(data-seta); margin-left: 4px; color: var(--acce
 td { padding: 9px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
 td.r, th.r { text-align: right; }
 td.num { white-space: nowrap; }
+/* aba Pedidos: cabeçalho sem botão tinha padding 0 e colava nas colunas vizinhas */
+.tabela-despacho th { padding: 8px 14px; }
+.tabela-despacho td { padding: 9px 14px; }
+.tabela-despacho td.st { white-space: nowrap; }
+.tabela-despacho tr.faturado td { opacity: .6; }
+.card-head-acoes { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 tbody tr:hover td { background: rgba(255, 255, 255, .025); }
 .tabela-vazia { color: var(--muted); text-align: center; padding: 22px 10px; }
 .tabela-pe { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; font-size: 12px; }
