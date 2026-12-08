@@ -296,7 +296,7 @@ export async function despachoFaturadosRecentes(db, desdeDia) {
   const { results } = await db
     .prepare(
       `SELECT pedido_id, marketplace, compra, prazo, prazo_fonte, faturado
-       FROM despacho_historico WHERE dia >= ? ORDER BY faturado ASC, pedido_id ASC`,
+       FROM despacho_historico WHERE dia >= ? ORDER BY faturado DESC, pedido_id DESC`,
     )
     .bind(desdeDia)
     .all();

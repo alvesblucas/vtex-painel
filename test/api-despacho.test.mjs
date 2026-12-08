@@ -118,7 +118,7 @@ test('lista desempata por pedido_id (sem prazo e prazos iguais)', async () => {
   assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'z9', 'b2', 'y8']);
 });
 
-test('faturados visíveis entram no fim, sem duplicar aberto, e contam em faturado', async (t) => {
+test('faturados visíveis entram no fim (o mais recente primeiro), sem duplicar aberto, e contam em faturado', async (t) => {
   // relógio fixo ao meio-dia local: sem isso o teste falhava entre 00:00 e 00:30 (f2 faturado no dia anterior)
   mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-08T15:00:00Z') });
   t.after(() => mock.timers.reset());
@@ -131,13 +131,13 @@ test('faturados visíveis entram no fim, sem duplicar aberto, e contam em fatura
   await hist(db, 'a1', 'AAA', hoje, 10, { prazo: iso(agora + 2 * HORA), faturado: iso(agora - HORA) }); // duplicado
   await hist(db, 'velho', 'AAA', '2026-01-01', 10, { prazo: '2026-01-01T20:00:00.000Z', faturado: '2026-01-01T12:00:00.000Z' });
   const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
-  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'f1', 'f2']);
+  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'f2', 'f1']);
   assert.notEqual(corpo.pedidos[0].situacao, 'faturado');
-  assert.equal(corpo.pedidos[1].situacao, 'faturado');
-  assert.equal(corpo.pedidos[2].situacao, 'faturado_atrasado');
-  assert.equal(corpo.pedidos[1].status, 'invoiced');
-  assert.equal(corpo.pedidos[1].faturado, iso(agora - HORA));
-  assert.equal(corpo.pedidos[1].chegou_atrasado, false);
+  assert.equal(corpo.pedidos[2].situacao, 'faturado');
+  assert.equal(corpo.pedidos[1].situacao, 'faturado_atrasado');
+  assert.equal(corpo.pedidos[2].status, 'invoiced');
+  assert.equal(corpo.pedidos[2].faturado, iso(agora - HORA));
+  assert.equal(corpo.pedidos[2].chegou_atrasado, false);
   assert.equal(corpo.contagem.faturado, 2);
   assert.equal(corpo.contagem.atrasado, 0);
 });
