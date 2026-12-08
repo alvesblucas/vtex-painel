@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PERIODOS, LISTAS, intervaloDe, lerHash, montarHash, hojeLocal, filtrosPadrao, paramsDosFiltros, rotuloPeriodo,
-  comLista, diasEntre, MAX_VALORES_TOTAL,
-} from '../public/js/estado.js';
+  comLista, diasEntre, MAX_VALORES_TOTAL, textoSelo } from '../public/js/estado.js';
 import { LISTAS as LISTAS_API, lerFiltros } from '../functions/_lib/filtros.js';
 
 const HOJE = '2026-11-13';
@@ -123,4 +122,12 @@ test('comLista: teto total e cidades órfãs', async () => {
   assert.ok(comLista(f, 'marca', muitos, cidades));
   assert.equal(comLista(f, 'marca', [...muitos, 'extra'], cidades), null);
   assert.equal(diasEntre('2026-01-01', '2026-01-31'), 31);
+});
+
+test('textoSelo: vazio no zero ou inválido, 99+ acima de 99', () => {
+  assert.equal(textoSelo(0), '');
+  assert.equal(textoSelo(undefined), '');
+  assert.equal(textoSelo(-1), '');
+  assert.equal(textoSelo(3), '3');
+  assert.equal(textoSelo(120), '99+');
 });

@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { montarBarra } from './barra-filtros.js';
 import { trocarTela } from './movimento.js';
-import { LISTAS, ROTULOS_ABAS, comLista, hojeLocal, lerHash, montarHash } from './estado.js';
+import { LISTAS, ROTULOS_ABAS, comLista, hojeLocal, lerHash, montarHash, textoSelo } from './estado.js';
 import { gruposVisiveis, icone } from './icones.js';
 import { avisoDados, carregando, dadosAte, erroCartao, esc, iniciais, pronto, rodapeHtml } from './ui.js';
 
@@ -16,7 +16,7 @@ const SUBTITULOS = {
   visao: 'Resumo das abas e o que precisa de atenção',
   vendas: 'Faturamento, origens, marcas e produtos',
   clientes: 'Novos × recorrentes',
-  pedidos: 'Pedidos de marketplace que faltam faturar e o histórico de prazo',
+  pedidos: 'Pedidos do site travados ou duplicados e o prazo dos marketplaces',
   usuarios: 'Pessoas, perfis e histórico de mudanças',
 };
 
@@ -78,7 +78,7 @@ function falhaInicial(e) {
 function montarShell() {
   const loja = eu.loja?.nome || 'Painel';
   const link = (a) => `<li><a href="#${a}" data-aba="${a}">${icone(a)}
-      <span class="menu-rotulo">${esc(rotuloDe(a))}</span>${IMPLEMENTADAS.has(a) ? '' : '<span class="selo">em breve</span>'}</a></li>`;
+      <span class="menu-rotulo">${esc(rotuloDe(a))}</span>${IMPLEMENTADAS.has(a) ? '' : '<span class="selo">em breve</span>'}${a === 'pedidos' ? '<span class="selo-num" data-selo hidden></span>' : ''}</a></li>`;
   const grupos = gruposVisiveis(permitidas()).map((g) => `<div class="menu-sep" id="grupo-${g.id}">${esc(g.titulo)}</div>
         <ul class="menu" aria-labelledby="grupo-${g.id}">${g.abas.map(link).join('')}</ul>`).join('');
   const perfil = `${eu.superAdmin ? 'Super admin' : eu.perfil || '—'}${eu.admin && !eu.superAdmin ? ' · admin' : ''}`;
@@ -141,6 +141,22 @@ function montarShell() {
     }
   });
   avisoDados(el.avisos, eu.coletas ?? [], eu.agenda ?? {}, { fusoHoras: fuso() });
+}
+
+// Número no item Pedidos do menu: casos do site não conferidos. Erro ou zero = sem selo, sem aviso.
+const SELO_MS = 5 * 60_000;
+async function atualizarSelo() {
+  const selo = raiz.querySelector('[data-selo]');
+  if (!selo || !eu?.abas?.includes('pedidos')) return;
+  let texto = '';
+  try {
+    texto = textoSelo((await api('/api/pedidos/site/contagem'))?.total);
+  } catch {
+    texto = '';
+  }
+  selo.textContent = texto;
+  selo.hidden = !texto;
+  selo.setAttribute('aria-label', texto ? `${texto} caso(s) do site para conferir` : '');
 }
 
 // Remontar a barra fecha um popover aberto: só remonta quando algo que ela mostra mudou.
@@ -209,7 +225,10 @@ async function rotear() {
   const primeira = !rota;
   const trocouAba = rota?.aba !== lido.aba;
   rota = lido;
-  if (trocouAba) aplicaveisAtuais = null;
+  if (trocouAba) {
+    aplicaveisAtuais = null;
+    atualizarSelo();
+  }
 
   controle?.abort();
   controle = new AbortController();
@@ -225,6 +244,7 @@ async function rotear() {
     api: (caminho, filtros, opcoesApi) => api(caminho, filtros, { signal: meu.signal, ...opcoesApi }),
     signal: meu.signal,
     vivo: () => !meu.signal.aborted,
+    atualizarSelo,
     aplicarFiltro(chave, valor) {
       if (!LISTAS.includes(chave) || rota.filtros[chave].includes(valor)) return;
       const novo = comLista(rota.filtros, chave, [...rota.filtros[chave], valor], opcoes?.cidades);
@@ -311,6 +331,7 @@ async function iniciar() {
     return;
   }
   montarShell();
+  setInterval(atualizarSelo, SELO_MS);
   window.addEventListener('hashchange', rotear);
   carregarOpcoes();
   rotear();
