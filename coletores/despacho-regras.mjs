@@ -67,6 +67,21 @@ function diaLocalDe(ms, fusoHoras) {
   return new Date(ms + fusoHoras * HORA_MS).toISOString().slice(0, 10);
 }
 
+// Pedido faturado segue na lista ("aguardando coleta") até o fim do dia local do prazo, ou do faturamento se
+// faturou depois do prazo; sem prazo, só no dia do faturamento. A VTEX não sabe quando o marketplace coletou.
+export function faturadoVisivel(prazoIso, faturadoIso, agoraMs, fusoHoras) {
+  const faturado = paraMs(faturadoIso);
+  if (Number.isNaN(faturado)) return false;
+  const prazo = paraMs(prazoIso);
+  const ultimo = Number.isNaN(prazo) ? faturado : Math.max(prazo, faturado);
+  return diaLocalDe(agoraMs, fusoHoras) <= diaLocalDe(ultimo, fusoHoras);
+}
+
+export function situacaoFaturado(prazoIso, faturadoIso) {
+  const prazo = paraMs(prazoIso);
+  return !Number.isNaN(prazo) && paraMs(faturadoIso) > prazo ? 'faturado_atrasado' : 'faturado';
+}
+
 export function situacao(prazoIso, agoraMs, fusoHoras) {
   const prazo = paraMs(prazoIso);
   if (Number.isNaN(prazo)) return 'sem_regra';

@@ -38,9 +38,9 @@ async function aberto(db, id, mkt, prazo, { fonte = 'regra', chegouAtrasado = 0 
   await db.prepare('INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(id, mkt, iso(Date.now() - 5 * HORA), iso(Date.now() - 4 * HORA), prazo, prazo ? fonte : 'sem_regra', 'ready-for-handling', chegouAtrasado, '', iso(Date.now())).run();
 }
-async function hist(db, id, mkt, dia, folga, { fonte = 'regra', compra = '2026-03-01T10:00:00.000Z', faturado = '2026-03-01T20:00:00.000Z' } = {}) {
+async function hist(db, id, mkt, dia, folga, { fonte = 'regra', compra = '2026-03-01T10:00:00.000Z', faturado = '2026-03-01T20:00:00.000Z', prazo = null } = {}) {
   await db.prepare('INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado, folga_min) VALUES (?,?,?,?,?,?,?,?,?)')
-    .bind(id, mkt, dia, compra, compra, null, fonte, faturado, folga).run();
+    .bind(id, mkt, dia, compra, compra, prazo, fonte, faturado, folga).run();
 }
 
 beforeEach(() => limparCacheUsuarios());
@@ -67,7 +67,7 @@ test('lista ordena sem regra primeiro e depois por prazo; contagem por situaçã
   assert.deepEqual(ordem.slice(1), ['p1', 'p5', 'p3', 'p2']);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').chegou_atrasado, true);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p4').chegou_atrasado, false);
-  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1 };
+  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0 };
   for (const [id, ms] of Object.entries(prazos)) {
     const s = ms === null ? 'sem_regra' : situacao(iso(ms), agora, -3);
     assert.equal(corpo.pedidos.find((p) => p.pedido_id === id).situacao, s);
@@ -116,4 +116,25 @@ test('lista desempata por pedido_id (sem prazo e prazos iguais)', async () => {
   await aberto(db, 'b2', 'AAA', igual);
   const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
   assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'z9', 'b2', 'y8']);
+});
+
+test('faturados visíveis entram no fim, sem duplicar aberto, e contam em faturado', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  const hoje = new Date(agora - 3 * HORA).toISOString().slice(0, 10);
+  await aberto(db, 'a1', 'AAA', iso(agora + 2 * HORA));
+  await hist(db, 'f1', 'AAA', hoje, 600, { prazo: iso(agora + 10 * HORA), faturado: iso(agora - HORA) });
+  await hist(db, 'f2', 'BBB', hoje, -60, { prazo: iso(agora - 2 * HORA), faturado: iso(agora - HORA / 2) });
+  await hist(db, 'a1', 'AAA', hoje, 10, { prazo: iso(agora + 2 * HORA), faturado: iso(agora - HORA) }); // duplicado
+  await hist(db, 'velho', 'AAA', '2026-01-01', 10, { prazo: '2026-01-01T20:00:00.000Z', faturado: '2026-01-01T12:00:00.000Z' });
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'f1', 'f2']);
+  assert.notEqual(corpo.pedidos[0].situacao, 'faturado');
+  assert.equal(corpo.pedidos[1].situacao, 'faturado');
+  assert.equal(corpo.pedidos[2].situacao, 'faturado_atrasado');
+  assert.equal(corpo.pedidos[1].status, 'invoiced');
+  assert.equal(corpo.pedidos[1].faturado, iso(agora - HORA));
+  assert.equal(corpo.pedidos[1].chegou_atrasado, false);
+  assert.equal(corpo.contagem.faturado, 2);
+  assert.equal(corpo.contagem.atrasado, 0);
 });

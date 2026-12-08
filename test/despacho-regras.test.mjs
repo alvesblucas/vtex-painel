@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido,
+  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado,
 } from '../coletores/despacho-regras.mjs';
 
 const R1 = { diasUteis: 1 };
@@ -71,4 +71,27 @@ test('camposDoPedido não lê dados do cliente', () => {
   assert.deepEqual(Object.keys(c), ['id', 'afiliado', 'criado', 'compraMarketplace', 'prazoMarketplace', 'status', 'faturado']);
   const json = JSON.stringify(c);
   for (const v of pessoais) assert.ok(!json.includes(v), v);
+});
+
+test('faturadoVisivel: até o fim do dia do prazo (dia local)', () => {
+  const agora = Date.parse('2026-12-08T15:00:00Z'); // 12:00 BRT
+  assert.equal(faturadoVisivel('2026-12-09T02:59:59Z', '2026-12-08T13:00:00Z', agora, -3), true); // prazo 08/12 23:59
+  assert.equal(faturadoVisivel('2026-12-08T02:59:59Z', '2026-12-07T20:00:00Z', agora, -3), false); // prazo 07/12
+  assert.equal(faturadoVisivel('2026-12-10T17:00:00Z', '2026-12-07T20:00:00Z', agora, -3), true); // faturou antes, prazo 10/12
+});
+
+test('faturadoVisivel: faturado depois do prazo fica até o fim do dia do faturamento', () => {
+  const agora = Date.parse('2026-12-08T15:00:00Z');
+  assert.equal(faturadoVisivel('2026-12-07T17:00:00Z', '2026-12-08T12:00:00Z', agora, -3), true);
+});
+
+test('faturadoVisivel: sem prazo usa o dia do faturamento; virada UTC conta no dia local', () => {
+  assert.equal(faturadoVisivel(null, '2026-12-08T01:30:00Z', Date.parse('2026-12-08T15:00:00Z'), -3), false); // 07/12 22:30 BRT
+  assert.equal(faturadoVisivel(null, '2026-12-08T01:30:00Z', Date.parse('2026-12-08T02:00:00Z'), -3), true);
+});
+
+test('situacaoFaturado', () => {
+  assert.equal(situacaoFaturado('2026-12-09T02:59:59Z', '2026-12-08T13:00:00Z'), 'faturado');
+  assert.equal(situacaoFaturado('2026-12-08T17:00:00Z', '2026-12-08T18:00:00Z'), 'faturado_atrasado');
+  assert.equal(situacaoFaturado(null, '2026-12-08T18:00:00Z'), 'faturado');
 });

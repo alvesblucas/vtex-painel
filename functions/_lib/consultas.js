@@ -291,6 +291,18 @@ export async function despachoAberto(db) {
   return results.map((r) => ({ ...r, chegou_atrasado: !!r.chegou_atrasado }));
 }
 
+// Faturados desde um dia (dia local do faturamento); a rota decide quais ainda aparecem na lista.
+export async function despachoFaturadosRecentes(db, desdeDia) {
+  const { results } = await db
+    .prepare(
+      `SELECT pedido_id, marketplace, compra, prazo, prazo_fonte, faturado
+       FROM despacho_historico WHERE dia >= ? ORDER BY faturado ASC, pedido_id ASC`,
+    )
+    .bind(desdeDia)
+    .all();
+  return results;
+}
+
 const um = (n) => Math.round(n * 10) / 10;
 
 // Histórico do período (por dia de faturamento) agregado por marketplace.
