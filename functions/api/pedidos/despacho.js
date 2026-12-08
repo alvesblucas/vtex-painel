@@ -1,9 +1,9 @@
 // Pedidos de marketplace em aberto com o prazo de despacho e a situação calculada agora, mais os faturados que
-// ainda aguardam a coleta (até o fim do dia do prazo).
+// ainda aguardam a coleta (até o fim do dia do prazo). Amazon em aberto leva quando a etiqueta libera.
 import { despachoAberto, despachoFaturadosRecentes, dadosAte, fusoHoras } from '../../_lib/consultas.js';
 import { exigirAba } from '../../_lib/permissoes.js';
 import { json } from '../../_lib/resposta.js';
-import { situacao, faturadoVisivel, situacaoFaturado } from '../../../coletores/despacho-regras.mjs';
+import { situacao, faturadoVisivel, situacaoFaturado, etiquetaDoPedido } from '../../../coletores/despacho-regras.mjs';
 
 const DIA_MS = 86_400_000;
 const JANELA_DIAS = 7;
@@ -13,7 +13,7 @@ export async function onRequestGet(context) {
   const db = context.env.DB;
   const agora = Date.now();
   const fuso = fusoHoras(context.env);
-  const abertos = (await despachoAberto(db)).map((p) => ({ ...p, situacao: situacao(p.prazo, agora, fuso) }));
+  const abertos = (await despachoAberto(db)).map((p) => ({ ...p, situacao: situacao(p.prazo, agora, fuso), etiqueta: etiquetaDoPedido(p, agora, fuso) }));
   const ids = new Set(abertos.map((p) => p.pedido_id));
   const desdeDia = new Date(agora - JANELA_DIAS * DIA_MS + fuso * 3_600_000).toISOString().slice(0, 10);
   const faturados = (await despachoFaturadosRecentes(db, desdeDia))

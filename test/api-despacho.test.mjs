@@ -141,3 +141,17 @@ test('faturados visíveis entram no fim (o mais recente primeiro), sem duplicar 
   assert.equal(corpo.contagem.faturado, 2);
   assert.equal(corpo.contagem.atrasado, 0);
 });
+
+test('Amazon em aberto traz quando a etiqueta libera; outros marketplaces e faturados não', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-16T20:00:00Z') }); // seg 17h local
+  t.after(() => mock.timers.reset());
+  const db = await banco();
+  await aberto(db, 'MZN-701-1_DBA', 'Amazon', '2026-11-18T02:59:59.000Z', { fonte: 'marketplace' }); // envio ter
+  await aberto(db, 'MZN-701-2_DBA', 'Amazon', '2026-11-19T02:59:59.000Z', { fonte: 'marketplace' }); // envio qua
+  await aberto(db, 'RDM-1', 'Drogasil/Raia', '2026-11-18T02:59:59.000Z');
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  const por = Object.fromEntries(corpo.pedidos.map((p) => [p.pedido_id, p]));
+  assert.deepEqual(por['MZN-701-1_DBA'].etiqueta, { libera: '2026-11-16T19:00:00.000Z', liberada: true });
+  assert.deepEqual(por['MZN-701-2_DBA'].etiqueta, { libera: '2026-11-17T19:00:00.000Z', liberada: false });
+  assert.equal(por['RDM-1'].etiqueta, null);
+});

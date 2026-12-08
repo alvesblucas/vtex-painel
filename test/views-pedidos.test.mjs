@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -80,4 +80,21 @@ test('lista compacta: 6 colunas, sem tempo restante e sem origem do prazo', () =
   const fat = linhaPedido({ marketplace: 'Raia', pedido_id: 'RDM-1', compra: '2026-12-07T22:37:00Z', prazo: '2026-12-09T02:59:00Z', prazo_fonte: 'regra', status: 'invoiced', situacao: 'faturado', faturado: '2026-12-08T14:32:00Z', chegou_atrasado: false }, agora, -3);
   assert.match(fat, /Faturado às 11:32/);
   assert.match(fat, /class="faturado"/);
+});
+
+test('etiqueta da Amazon na linha: liberada ou a partir de quando', () => {
+  const agora = Date.parse('2026-11-16T20:00:00Z');
+  assert.equal(textoEtiqueta({ libera: '2026-11-16T19:00:00.000Z', liberada: true }, -3, agora), 'Etiqueta liberada');
+  assert.equal(textoEtiqueta({ libera: '2026-11-16T19:00:00.000Z', liberada: false }, -3, agora - 3 * 3600000), 'Etiqueta hoje às 16:00');
+  assert.equal(textoEtiqueta({ libera: '2026-11-17T19:00:00.000Z', liberada: false }, -3, agora), 'Etiqueta amanhã às 16:00');
+  assert.equal(textoEtiqueta({ libera: '2026-11-18T19:00:00.000Z', liberada: false }, -3, agora), 'Etiqueta 18/11 às 16:00');
+  assert.equal(textoEtiqueta(null, -3, agora), '');
+  const base = { marketplace: 'Amazon', pedido_id: 'MZN-1', compra: '2026-11-16T12:00:00Z', prazo: '2026-11-19T02:59:59Z', prazo_fonte: 'marketplace', status: 'handling', situacao: 'no_prazo', chegou_atrasado: false };
+  const espera = linhaPedido({ ...base, etiqueta: { libera: '2026-11-17T19:00:00.000Z', liberada: false } }, agora, -3);
+  assert.equal((espera.match(/<td/g) || []).length, 6);
+  assert.match(espera, /Etiqueta amanhã às 16:00/);
+  const ok = linhaPedido({ ...base, etiqueta: { libera: '2026-11-16T19:00:00.000Z', liberada: true } }, agora, -3);
+  assert.match(ok, /st-ok[^]*Etiqueta liberada/);
+  const outro = linhaPedido({ ...base, marketplace: 'Panvel', pedido_id: 'PVL-1', etiqueta: null }, agora, -3);
+  assert.doesNotMatch(outro, /Etiqueta/);
 });
