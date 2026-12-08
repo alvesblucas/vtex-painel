@@ -1,4 +1,4 @@
-import { test, beforeEach } from 'node:test';
+import { test, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { onRequest } from '../functions/api/_middleware.js';
 import { limparCacheUsuarios } from '../functions/_lib/permissoes.js';
@@ -118,7 +118,10 @@ test('lista desempata por pedido_id (sem prazo e prazos iguais)', async () => {
   assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'z9', 'b2', 'y8']);
 });
 
-test('faturados visíveis entram no fim, sem duplicar aberto, e contam em faturado', async () => {
+test('faturados visíveis entram no fim, sem duplicar aberto, e contam em faturado', async (t) => {
+  // relógio fixo ao meio-dia local: sem isso o teste falhava entre 00:00 e 00:30 (f2 faturado no dia anterior)
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-08T15:00:00Z') });
+  t.after(() => mock.timers.reset());
   const db = await banco();
   const agora = Date.now();
   const hoje = new Date(agora - 3 * HORA).toISOString().slice(0, 10);
