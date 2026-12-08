@@ -374,3 +374,43 @@ export async function pedidosSite(db, rotulos, chaveCaso) {
   };
   return { casos, duplicados, azul: azul?.valor ?? 0, contagem };
 }
+
+// Estoque para o Compras: os mais vendidos sem estoque ainda sem pedido feito (Comprar), os pedidos feitos com a
+// situação da previsão e o que voltou (14 dias). Cartões e números das sub-abas saem da mesma leitura.
+export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque }) {
+  const [{ results: top }, { results: pedidos }, { results: voltaram }] = await Promise.all([
+    db.prepare(`SELECT t.posicao, t.produto_id, t.nome, t.marca, t.ref, t.ean, t.categoria, t.preco, t.url, z.desde, z.desde_minimo
+      FROM estoque_top t LEFT JOIN estoque_zerados z ON z.produto_id = t.produto_id ORDER BY t.posicao`).all(),
+    db.prepare(`SELECT p.produto_id, p.previsao, p.obs, p.quem, p.quando, p.nome, p.marca, p.ref, p.url, p.fora_do_site,
+      z.desde, z.desde_minimo FROM compras_pedidos p LEFT JOIN estoque_zerados z ON z.produto_id = p.produto_id`).all(),
+    db.prepare('SELECT produto_id, voltou, nome, marca, ref, url, tinha_pedido, previsao FROM estoque_voltaram ORDER BY voltou DESC, produto_id').all(),
+  ]);
+  const dias = (r) => (r.desde ? diasSemEstoque(r.desde, r.desde_minimo, hoje) : { dias: null, texto: null });
+  const comPedido = new Set(pedidos.map((p) => p.produto_id));
+  const comprar = top.filter((t) => !comPedido.has(t.produto_id)).map(({ desde, desde_minimo: _m, ...t }) => {
+    const d = dias({ desde, desde_minimo: _m });
+    return { ...t, dias: d.dias, texto_dias: d.texto };
+  });
+  const ORDEM = { atrasado: 0, chega: 1, no_prazo: 2 };
+  const listaPedidos = pedidos.map(({ desde, desde_minimo: m, ...p }) => {
+    const s = situacaoPedido(p.previsao, hoje);
+    const d = dias({ desde, desde_minimo: m });
+    return { ...p, fora_do_site: Boolean(p.fora_do_site), situacao: s.situacao, dias_situacao: s.dias, dias: d.dias, texto_dias: d.texto };
+  }).sort((a, b) => ORDEM[a.situacao] - ORDEM[b.situacao] || a.previsao.localeCompare(b.previsao) || a.produto_id.localeCompare(b.produto_id));
+  const seteDias = new Date(Date.parse(`${hoje}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
+  const voltaram7 = voltaram.filter((v) => v.voltou > seteDias).length;
+  const lista = voltaram.map((v) => ({ ...v, tinha_pedido: Boolean(v.tinha_pedido) }));
+  return {
+    comprar,
+    pedidos: listaPedidos,
+    voltaram: lista,
+    cartoes: {
+      falta_pedir: comprar.length,
+      zerados_30: comprar.filter((c) => c.dias !== null && c.dias >= 30).length,
+      pedido_feito: listaPedidos.length,
+      atrasados: listaPedidos.filter((p) => p.situacao === 'atrasado').length,
+      voltaram_7: voltaram7,
+    },
+    contagem: { comprar: comprar.length, pedido_feito: listaPedidos.length, voltaram: voltaram7 },
+  };
+}
