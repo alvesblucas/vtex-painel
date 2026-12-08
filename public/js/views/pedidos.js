@@ -1,7 +1,7 @@
 // Pedidos: os do site travados, sem rastreio ou duplicados (com Conferido), o que falta faturar dos
 // marketplaces (prazo de despacho) e o histórico de prazo por marketplace.
 import { esc, int, num1, pill, quando } from '../ui.js';
-import { bloco, cartoesEsqueleto, estrutura, pintarFileira, semDados } from './comum.js';
+import { bloco, cartoesEsqueleto, estrutura, htmlSubAbas, pintarFileira, semDados } from './comum.js';
 
 export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
@@ -141,14 +141,25 @@ function pintarSite(el, d, fuso) {
   el.innerHTML = `${tabela}${dups}${azul ? `<p class="muted nota-site">${esc(azul)}</p>` : ''}`;
 }
 
-export async function render(el, ctx) {
-  ctx.aplicaveis(['periodo']);
-  const { raiz } = estrutura(el, 'pedidos', `
+// Números das sub-abas: Site = casos do site não conferidos; Marketplaces = atrasados + vencem hoje.
+export function itensSubPedidos(contagemSite, contagemDespacho) {
+  const nSite = contagemSite ? (contagemSite.travado ?? 0) + (contagemSite.sem_rastreio ?? 0) + (contagemSite.duplicado ?? 0) : undefined;
+  const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) : undefined;
+  return [
+    { id: 'site', rotulo: 'Site', n: nSite, alerta: nSite > 0 },
+    { id: 'marketplaces', rotulo: 'Marketplaces', n: nMkt, alerta: nMkt > 0 },
+    { id: 'historico', rotulo: 'Histórico dos marketplaces' },
+  ];
+}
+
+const PAINEIS = {
+  site: `
     <section class="card secao" aria-labelledby="t-site">
       <div class="card-head"><h2 id="t-site">Pedidos do site</h2><span class="sub" data-b="site-atualizado"></span></div>
       <div data-b="site-cartoes">${cartoesEsqueleto(3, 's4')}</div>
       <div data-b="site"></div>
-    </section>
+    </section>`,
+  marketplaces: `
     <section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(5, 'c5')}</section>
     <section class="card secao" aria-labelledby="t-falta">
       <div class="card-head"><h2 id="t-falta">Falta faturar e aguardando coleta</h2>
@@ -156,91 +167,114 @@ export async function render(el, ctx) {
           <select data-b="mkt" aria-label="Filtrar por marketplace"><option value="">Todos</option></select></label>
           <span class="sub" data-b="atualizado"></span></div></div>
       <div data-b="lista"></div>
-    </section>
+    </section>`,
+  historico: `
     <section class="card secao" aria-labelledby="t-hist">
       <div class="card-head"><h2 id="t-hist">Histórico por marketplace</h2></div>
       <div data-b="historico"></div>
-    </section>`, 'dados');
+    </section>`,
+};
+
+export async function render(el, ctx) {
+  const sub = PAINEIS[ctx.sub] ? ctx.sub : 'site';
+  ctx.aplicaveis(sub === 'historico' ? ['periodo'] : []);
+  const { raiz } = estrutura(el, `pedidos-${sub}`, `
+    <div data-b="subabas">${htmlSubAbas('pedidos', itensSubPedidos(null, null), sub)}</div>
+    ${PAINEIS[sub]}`, 'dados');
   const b = (k) => raiz.querySelector(`[data-b="${k}"]`);
-  // Uma consulta alimenta cartões e tabela; se falhar, "Tentar de novo" refaz.
-  let pedido = null;
-  const obter = () => {
-    pedido ??= ctx.api('/api/pedidos/despacho').catch((e) => {
-      pedido = null;
-      throw e;
-    });
-    return pedido;
-  };
   const fuso = Number.isFinite(ctx.eu?.fusoHoras) ? ctx.eu.fusoHoras : -3;
-  // Filtro por marketplace só no navegador: repinta cartões e lista com a resposta já carregada.
-  const sel = b('mkt');
-  let dados = null;
-  const repintar = () => {
-    if (!dados) return;
-    const lista = filtrarPorMarketplace(dados.pedidos ?? [], sel.value);
-    pintarCartoes(b('cartoes'), contarSituacoes(lista), Boolean(dados.atualizado));
-    pintarLista(b('lista'), lista, fuso, mensagemVazia(dados.atualizado, sel.value));
+  // Site e despacho são lidos sempre (alimentam os números das sub-abas); cada um uma vez por pintura.
+  const memo = (caminho) => {
+    let p = null;
+    return () => {
+      p ??= ctx.api(caminho).catch((e) => {
+        p = null;
+        throw e;
+      });
+      return p;
+    };
   };
-  sel.addEventListener('change', repintar);
-  const preencherFiltro = (pedidos) => {
-    const atual = sel.value;
-    const nomes = [...new Set(pedidos.map((p) => p.marketplace))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-    sel.innerHTML = `<option value="">Todos</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
-    sel.value = nomes.includes(atual) ? atual : '';
-  };
-  // Pedidos do site: uma consulta alimenta cartões e lista; o Conferido grava e repinta só esta parte.
-  let site = null;
-  const obterSite = () => {
-    site ??= ctx.api('/api/pedidos/site').catch((e) => {
-      site = null;
-      throw e;
+  let obterSite = memo('/api/pedidos/site');
+  const obter = memo('/api/pedidos/despacho');
+  let contSite = null;
+  let contMkt = null;
+  const pintarSubAbas = () => { b('subabas').innerHTML = htmlSubAbas('pedidos', itensSubPedidos(contSite, contMkt), sub); };
+  const numeros = Promise.all([
+    obterSite().then((d) => { contSite = d.contagem ?? null; }, () => {}),
+    obter().then((d) => { contMkt = d.contagem ?? contarSituacoes(d.pedidos ?? []); }, () => {}),
+  ]).then(() => { if (ctx.vivo()) pintarSubAbas(); });
+
+  const tarefas = [numeros];
+  if (sub === 'site') {
+    const pintarParteSite = (d) => {
+      pintarFileira(b('site-cartoes'), itensCartoesSite(d.contagem ?? {}, Boolean(d.atualizado)), 's4');
+      b('site-atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
+      pintarSite(b('site'), d, fuso);
+    };
+    b('site').addEventListener('click', async (ev) => {
+      const botao = ev.target.closest('button[data-chave]');
+      if (!botao) return;
+      botao.disabled = true;
+      try {
+        await ctx.api('/api/pedidos/site/conferido', null, { metodo: 'POST', corpo: { chave: botao.dataset.chave, conferido: botao.dataset.conferido === 'true' } });
+        obterSite = memo('/api/pedidos/site');
+        const d = await obterSite();
+        pintarParteSite(d);
+        contSite = d.contagem ?? null;
+        pintarSubAbas();
+        ctx.atualizarSelo?.();
+      } catch {
+        botao.disabled = false;
+        botao.textContent = 'Tente de novo';
+      }
     });
-    return site;
-  };
-  const pintarParteSite = (d) => {
-    pintarFileira(b('site-cartoes'), itensCartoesSite(d.contagem ?? {}, Boolean(d.atualizado)), 's4');
-    b('site-atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
-    pintarSite(b('site'), d, fuso);
-  };
-  b('site').addEventListener('click', async (ev) => {
-    const botao = ev.target.closest('button[data-chave]');
-    if (!botao) return;
-    botao.disabled = true;
-    try {
-      await ctx.api('/api/pedidos/site/conferido', null, { metodo: 'POST', corpo: { chave: botao.dataset.chave, conferido: botao.dataset.conferido === 'true' } });
-      site = null;
-      pintarParteSite(await obterSite());
-      ctx.atualizarSelo?.();
-    } catch {
-      botao.disabled = false;
-      botao.textContent = 'Tente de novo';
-    }
-  });
-  await Promise.all([
-    bloco(b('site'), ctx, {
-      carregar: obterSite,
+    tarefas.push(bloco(b('site'), ctx, {
+      carregar: () => obterSite(),
       pintar: pintarParteSite,
       // Falhou: os cartões saem do carregando e mostram '—'; o erro e o "Tentar de novo" ficam na lista.
       aoFalhar: () => pintarFileira(b('site-cartoes'), itensCartoesSite({}, false), 's4'),
-    }),
-    bloco(b('cartoes'), ctx, {
-      carregar: obter,
-      pintar: (d) => pintarCartoes(b('cartoes'), contarSituacoes(filtrarPorMarketplace(d.pedidos ?? [], sel.value)), Boolean(d.atualizado)),
-    }),
-    bloco(b('lista'), ctx, {
-      carregar: obter,
-      pintar: (d) => {
-        dados = d;
-        preencherFiltro(d.pedidos ?? []);
-        b('atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
-        repintar();
-      },
-    }),
-    bloco(b('historico'), ctx, {
+    }));
+  }
+  if (sub === 'marketplaces') {
+    // Filtro por marketplace só no navegador: repinta cartões e lista com a resposta já carregada.
+    const sel = b('mkt');
+    let dados = null;
+    const repintar = () => {
+      if (!dados) return;
+      const lista = filtrarPorMarketplace(dados.pedidos ?? [], sel.value);
+      pintarCartoes(b('cartoes'), contarSituacoes(lista), Boolean(dados.atualizado));
+      pintarLista(b('lista'), lista, fuso, mensagemVazia(dados.atualizado, sel.value));
+    };
+    sel.addEventListener('change', repintar);
+    const preencherFiltro = (pedidos) => {
+      const atual = sel.value;
+      const nomes = [...new Set(pedidos.map((p) => p.marketplace))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
+      sel.innerHTML = `<option value="">Todos</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
+      sel.value = nomes.includes(atual) ? atual : '';
+    };
+    tarefas.push(
+      bloco(b('cartoes'), ctx, {
+        carregar: obter,
+        pintar: (d) => pintarCartoes(b('cartoes'), contarSituacoes(filtrarPorMarketplace(d.pedidos ?? [], sel.value)), Boolean(d.atualizado)),
+      }),
+      bloco(b('lista'), ctx, {
+        carregar: obter,
+        pintar: (d) => {
+          dados = d;
+          preencherFiltro(d.pedidos ?? []);
+          b('atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
+          repintar();
+        },
+      }),
+    );
+  }
+  if (sub === 'historico') {
+    tarefas.push(bloco(b('historico'), ctx, {
       carregar: () => ctx.api('/api/pedidos/despacho/historico', ctx.filtros),
       pintar: (d) => pintarHistorico(b('historico'), d.marketplaces ?? []),
-    }),
-  ]);
+    }));
+  }
+  await Promise.all(tarefas);
 }
 
 // Sem coleta concluída não há contagem confiável: mostra '—' em vez de zeros.

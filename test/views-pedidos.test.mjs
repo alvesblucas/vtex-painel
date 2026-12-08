@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -144,4 +144,17 @@ test('textoAzul, mensagemVaziaSite e itensCartoesSite', () => {
 test('itemDuplicado com conferido herdado: Desfazer usa a chave do grupo conferido', () => {
   const d = itemDuplicado({ grupo: 'B+C', pedidos: ['B', 'C'], minutos: 60, chave: 'dup:B+C', conferido: { quem: 'g@x.com', quando: '2026-12-08T17:10:00.000Z', chave: 'dup:A+B+C' } }, null, -3);
   assert.match(d, /data-chave="dup:A\+B\+C" data-conferido="false"/);
+});
+
+test('itensSubPedidos: Site = não conferidos, Marketplaces = atrasados + vencem hoje, Histórico sem número', () => {
+  const itens = itensSubPedidos({ travado: 1, sem_rastreio: 2, duplicado: 1 }, { atrasado: 3, hoje: 2, amanha: 9 });
+  assert.deepEqual(itens, [
+    { id: 'site', rotulo: 'Site', n: 4, alerta: true },
+    { id: 'marketplaces', rotulo: 'Marketplaces', n: 5, alerta: true },
+    { id: 'historico', rotulo: 'Histórico dos marketplaces' },
+  ]);
+  const vazio = itensSubPedidos(null, null);
+  assert.equal(vazio[0].n, undefined);
+  assert.equal(vazio[1].n, undefined);
+  assert.equal(itensSubPedidos({ travado: 0, sem_rastreio: 0, duplicado: 0 }, { atrasado: 0, hoje: 0 })[0].alerta, false);
 });

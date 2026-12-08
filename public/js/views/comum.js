@@ -78,3 +78,14 @@ export function pintarFileira(el, lista, classe) {
   else el.innerHTML = `<div class="grade cartoes">${lista.map(() => `<div class="card ${classe}"></div>`).join('')}</div>`;
   el.querySelectorAll('.card').forEach((card, i) => cartao(card, lista[i]));
 }
+
+// Sub-abas (estilo "linha embaixo"): links #aba/sub, a primeira sem sub no link; número opcional, amarelo se alerta.
+export function htmlSubAbas(aba, itens, atual) {
+  const link = (it, i) => {
+    const href = i === 0 ? `#${aba}` : `#${aba}/${it.id}`;
+    const n = Number.isFinite(it.n) ? ` <span class="n${it.alerta && it.n > 0 ? ' alerta' : ''}">${it.n}</span>` : '';
+    const sel = it.id === atual;
+    return `<a href="${esc(href)}" role="tab" aria-selected="${sel}"${sel ? ' class="on"' : ''}>${esc(it.rotulo)}${n}</a>`;
+  };
+  return `<nav class="sub-abas" role="tablist" aria-label="Seções">${itens.map(link).join('')}</nav>`;
+}

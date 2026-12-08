@@ -1,4 +1,4 @@
-// Estado da tela na URL: `#<aba>?p=7d&cmp=ano&marca=A&marca=B`. Puro (sem DOM), testável no Node.
+// Estado da tela na URL: `#<aba>[/<sub-aba>]?p=7d&cmp=ano&marca=A&marca=B`. Puro (sem DOM), testável no Node.
 
 // Rótulos das abas do painel (mesma ordem de functions/_lib/abas.js).
 export const ROTULOS_ABAS = {
@@ -25,6 +25,9 @@ export const PERIODO_PADRAO = '30d';
 
 export const CMPS = { anterior: 'Período anterior', ano: 'Ano anterior', nenhum: 'Sem comparação' };
 export const CMP_PADRAO = 'anterior';
+
+// Sub-abas por aba; a primeira é a padrão (não aparece no hash).
+export const SUBS = { pedidos: ['site', 'marketplaces', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
 
 // Mesma ordem de functions/_lib/filtros.js (o teste confere).
 export const LISTAS = ['origem', 'categoria', 'marca', 'pagamento', 'uf', 'cidade', 'entrega'];
@@ -74,7 +77,7 @@ const unicos = (valores) => [...new Set(valores.filter((v) => v !== ''))];
 export function lerHash(hash, hoje = hojeLocal()) {
   const texto = String(hash ?? '').replace(/^#/, '');
   const i = texto.indexOf('?');
-  const nome = (i < 0 ? texto : texto.slice(0, i)).replace(/^\/+|\/+$/g, '');
+  const [nome, subLida] = (i < 0 ? texto : texto.slice(0, i)).replace(/^\/+|\/+$/g, '').split('/');
   const aba = /^[a-z][a-z-]*$/.test(nome) ? nome : ABA_PADRAO;
   const params = new URLSearchParams(i < 0 ? '' : texto.slice(i + 1));
   const filtros = filtrosPadrao(hoje);
@@ -90,10 +93,12 @@ export function lerHash(hash, hoje = hojeLocal()) {
   const cmp = params.get('cmp');
   if (cmp && Object.hasOwn(CMPS, cmp)) filtros.cmp = cmp;
   for (const l of LISTAS) filtros[l] = unicos(params.getAll(l));
-  return { aba, filtros };
+  const subs = SUBS[aba];
+  if (!subs) return { aba, filtros };
+  return { aba, sub: subs.includes(subLida) ? subLida : subs[0], filtros };
 }
 
-export function montarHash(aba, filtros) {
+export function montarHash(aba, filtros, sub) {
   const params = new URLSearchParams();
   if (filtros.periodo === PERSONALIZADO) {
     params.append('de', filtros.de);
@@ -104,7 +109,9 @@ export function montarHash(aba, filtros) {
   if (filtros.cmp && filtros.cmp !== CMP_PADRAO) params.append('cmp', filtros.cmp);
   for (const l of LISTAS) for (const v of filtros[l] ?? []) params.append(l, v);
   const q = params.toString();
-  return `#${aba}${q ? `?${q}` : ''}`;
+  const subs = SUBS[aba];
+  const caminho = subs && sub && subs.includes(sub) && sub !== subs[0] ? `${aba}/${sub}` : aba;
+  return `#${caminho}${q ? `?${q}` : ''}`;
 }
 
 // Parâmetros para a API: sempre de/ate/cmp explícitos (a API não conhece presets) + listas repetidas.
