@@ -125,7 +125,7 @@ Comportamento (portado de `scripts/pedidos-travados.mjs`, sem estado em arquivo)
 - Test: `test/views-pedidos.test.mjs`, `test/versao.test.mjs` (se ele fixa a versão)
 
 **Interfaces:**
-- Consumes: rotas da Task 3; `ctx.api(caminho, filtros?, opcoes?)` existente (conferir em `public/js/api.js` como fazer POST; se não houver, acrescentar `apiPost(caminho, corpo)` com `Origin` implícito do navegador e `Content-Type: application/json`).
+- Consumes: rotas da Task 3; `api(caminho, filtros, { metodo: 'POST', corpo })` de `public/js/api.js` (já faz POST com JSON).
 - Produces (exportados de `pedidos.js`, puros, testáveis): `linhaCasoSite(caso, admin, fuso) -> string` (tr), `itemDuplicado(dup, admin) -> string`, `itensCartoesSite(contagem, temColeta) -> itens` (Travados / Sem rastreio / Duplicados, padrão `itensCartoes`), `textoAzul(n) -> string` (`''` se 0; senão `Azul Cargo: N faturado(s) sem rastreio (problema conhecido da integração)`), `mensagemVaziaSite(atualizado) -> string` (`Coleta dos pedidos do site ainda não concluída.` / `Nenhum pedido do site travado, sem rastreio ou duplicado.`). De `app.js`: `textoSelo(total) -> string` (`''` se 0/inválido, `'99+'` acima de 99).
 
 Tela (acima do "Falta faturar", seção `aria-labelledby="t-site"`, título **Pedidos do site**, "Atualizado às" no cabeçalho como no despacho):
