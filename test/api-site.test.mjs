@@ -122,3 +122,27 @@ test('azul vem de site_resumo; sem coleta, atualizado null', async () => {
   assert.equal(corpo.azul, 4);
   assert.ok(corpo.atualizado);
 });
+
+test('grupo de duplicados já conferido continua conferido se encolher (pedido saiu da janela)', async () => {
+  const db = await banco();
+  for (const id of ['D-02', 'D-03']) await caso(db, id, 'duplicado', { grupo: 'D-02+D-03', minutos: 60 });
+  await conferir(db, 'dup:D-01+D-02+D-03');
+  const { corpo } = await pedir(db, '/api/pedidos/site', lista);
+  assert.equal(corpo.duplicados[0].conferido.quem, 'gestao@exemplo.com');
+  assert.equal(corpo.duplicados[0].conferido.chave, 'dup:D-01+D-02+D-03'); // o Desfazer apaga o conferido de origem
+  assert.equal(corpo.contagem.duplicado, 0);
+});
+
+test('grupo de 3 conferido zera a contagem de duplicados', async () => {
+  const db = await banco();
+  for (const id of ['D-01', 'D-02', 'D-03']) await caso(db, id, 'duplicado', { grupo: 'D-01+D-02+D-03', minutos: 180 });
+  await pedir(db, '/api/pedidos/site/conferido', conferido, { metodo: 'POST', corpo: { chave: 'dup:D-01+D-02+D-03', conferido: true } });
+  assert.equal((await pedir(db, '/api/pedidos/site/contagem', contagem)).corpo.total, 0);
+});
+
+test('grupo novo com pedido fora do conferido continua contando', async () => {
+  const db = await banco();
+  for (const id of ['D-02', 'D-04']) await caso(db, id, 'duplicado', { grupo: 'D-02+D-04', minutos: 60 });
+  await conferir(db, 'dup:D-01+D-02+D-03');
+  assert.equal((await pedir(db, '/api/pedidos/site', lista)).corpo.contagem.duplicado, 1);
+});

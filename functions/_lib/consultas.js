@@ -358,7 +358,14 @@ export async function pedidosSite(db, rotulos, chaveCaso) {
     const g = grupos.get(l.grupo) ?? { grupo: l.grupo, pedidos: l.grupo.split('+'), minutos: l.minutos, chave: chaveCaso(l) };
     grupos.set(l.grupo, g);
   }
-  const duplicados = [...grupos.values()].map((g) => ({ ...g, conferido: porChave.get(g.chave) ?? null }));
+  // Grupo que encolheu (um pedido saiu da janela de 48h) segue conferido se todos os pedidos dele estavam num
+  // grupo já conferido; grupo com pedido novo volta a contar.
+  const confDup = conferidos.filter((c) => c.chave.startsWith('dup:')).map((c) => ({ ids: new Set(c.chave.slice(4).split('+')), quem: c.quem, quando: c.quando, chave: c.chave }));
+  const herdado = (g) => {
+    const c = confDup.find((x) => g.pedidos.every((id) => x.ids.has(id)));
+    return c ? { quem: c.quem, quando: c.quando, chave: c.chave } : null;
+  };
+  const duplicados = [...grupos.values()].map((g) => ({ ...g, conferido: porChave.get(g.chave) ?? herdado(g) }));
   const pendente = (x) => !x.conferido;
   const contagem = {
     travado: casos.filter((c) => c.tipo === 'travado' && pendente(c)).length,

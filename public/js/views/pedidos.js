@@ -82,7 +82,7 @@ function botaoConferido(chave, conferido, fuso) {
   if (!conferido) return `<button type="button" class="btn-conferir" data-chave="${esc(chave)}" data-conferido="true">Conferido</button>`;
   const quem = String(conferido.quem ?? '').split('@')[0];
   return `<span class="muted conferido-por">Conferido por ${esc(quem)} às ${esc(quando(conferido.quando, fuso).slice(-5))}</span>
-    <button type="button" class="btn-conferir" data-chave="${esc(chave)}" data-conferido="false">Desfazer</button>`;
+    <button type="button" class="btn-conferir" data-chave="${esc(conferido.chave ?? chave)}" data-conferido="false">Desfazer</button>`;
 }
 
 export function linhaCasoSite(c, admin, fuso = -3) {
@@ -217,7 +217,12 @@ export async function render(el, ctx) {
     }
   });
   await Promise.all([
-    bloco(b('site'), ctx, { carregar: obterSite, pintar: pintarParteSite }),
+    bloco(b('site'), ctx, {
+      carregar: obterSite,
+      pintar: pintarParteSite,
+      // Falhou: os cartões saem do carregando e mostram '—'; o erro e o "Tentar de novo" ficam na lista.
+      aoFalhar: () => pintarFileira(b('site-cartoes'), itensCartoesSite({}, false), 's4'),
+    }),
     bloco(b('cartoes'), ctx, {
       carregar: obter,
       pintar: (d) => pintarCartoes(b('cartoes'), contarSituacoes(filtrarPorMarketplace(d.pedidos ?? [], sel.value)), Boolean(d.atualizado)),

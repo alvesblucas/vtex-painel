@@ -140,3 +140,8 @@ test('textoAzul, mensagemVaziaSite e itensCartoesSite', () => {
   const com = itensCartoesSite({ travado: 2, sem_rastreio: 1, duplicado: 0 }, true);
   assert.deepEqual(com.map((i) => i.valor), ['2', '1', '0']);
 });
+
+test('itemDuplicado com conferido herdado: Desfazer usa a chave do grupo conferido', () => {
+  const d = itemDuplicado({ grupo: 'B+C', pedidos: ['B', 'C'], minutos: 60, chave: 'dup:B+C', conferido: { quem: 'g@x.com', quando: '2026-12-08T17:10:00.000Z', chave: 'dup:A+B+C' } }, null, -3);
+  assert.match(d, /data-chave="dup:A\+B\+C" data-conferido="false"/);
+});
