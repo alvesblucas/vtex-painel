@@ -50,6 +50,15 @@ export function tempoRestante(prazoIso, agoraMs) {
   return `${atrasado ? 'atrasado há' : 'faltam'} ${t}`;
 }
 
+// Faturados: no lugar do tempo restante, quando a nota saiu ("faturado às HH:MM"; outro dia leva a data).
+export function textoFaturado(faturadoIso, agoraMs, fuso) {
+  const ms = Date.parse(faturadoIso ?? '');
+  if (Number.isNaN(ms)) return '—';
+  const [data, hora] = quando(faturadoIso, fuso).split(' ');
+  const dia = (x) => new Date(x + fuso * 3600000).toISOString().slice(0, 10);
+  return dia(ms) === dia(agoraMs) ? `faturado às ${hora}` : `faturado em ${data} às ${hora}`;
+}
+
 // Texto do estado vazio: sem coleta concluída ainda não dá para dizer que não há pedidos.
 export function mensagemVazia(atualizado, marketplace = '') {
   if (!atualizado) return 'Coleta de despacho ainda não concluída.';
@@ -161,7 +170,7 @@ function pintarLista(el, pedidos, fuso, vazio) {
       <td class="num">${esc(p.pedido_id)}</td>
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))} <span class="muted">${esc(ROTULO_FONTE[p.prazo_fonte] ?? '')}</span></td>
-      <td>${esc(faturado ? '—' : tempoRestante(p.prazo, agora))}</td>
+      <td class="st">${esc(faturado ? textoFaturado(p.faturado, agora, fuso) : tempoRestante(p.prazo, agora))}</td>
       <td class="st">${esc(rotuloStatus(p.status))}</td>
       <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}</td>
     </tr>`;

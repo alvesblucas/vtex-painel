@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_FONTE, ROTULO_SITUACAO, tempoRestante, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes } from '../public/js/views/pedidos.js';
+import { ROTULO_FONTE, ROTULO_SITUACAO, tempoRestante, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -84,4 +84,11 @@ test('cartões: Aguardando coleta no lugar de Sem regra', () => {
 
 test('mensagemVazia com filtro ativo', () => {
   assert.equal(mensagemVazia('2026-12-07T15:00:00Z', 'Raia'), 'Nenhum pedido deste marketplace.');
+});
+
+test('textoFaturado: hora do faturamento (dia local); outro dia mostra a data', () => {
+  const agora = Date.parse('2026-12-08T17:00:00Z'); // 14:00 BRT
+  assert.equal(textoFaturado('2026-12-08T14:32:00Z', agora, -3), 'faturado às 11:32');
+  assert.equal(textoFaturado('2026-12-08T01:30:00Z', agora, -3), 'faturado em 07/12 às 22:30');
+  assert.equal(textoFaturado(null, agora, -3), '—');
 });
