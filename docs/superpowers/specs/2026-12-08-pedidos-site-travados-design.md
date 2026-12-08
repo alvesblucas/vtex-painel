@@ -1,6 +1,6 @@
 # Pedidos do site no painel: travados, sem rastreio e duplicados
 
-Data: 08/12/2026 · Status: rascunho para aprovação
+Data: 08/12/2026 · Status: aguardando aprovação do usuário
 
 ## Por quê
 A equipe do e-commerce quer acompanhar tudo no painel, em vez de issues e e-mails espalhados. Hoje os pedidos
@@ -31,6 +31,7 @@ separada do GitHub Actions (~240 min/mês, com a cota grátis de 2.000 apertada)
   para achar duplicados, como hoje.
 - Uma falha da coleta do site derrubar a do despacho, ou o contrário.
 - Caso sumir do painel sem ter sido resolvido (perder o aviso que o e-mail dava).
+- O número do menu ficar sempre aceso por casos já vistos (por isso o "Conferido").
 
 ## Regras (portadas sem mudança de `scripts/pedidos-regras.mjs`, com os 14 testes)
 - **Horas úteis:** seg–sex 8h–18h, sáb 9h–13h, horário de Brasília, sem feriados nacionais (BrasilAPI; se cair,
@@ -67,6 +68,10 @@ separada do GitHub Actions (~240 min/mês, com a cota grátis de 2.000 apertada)
   **chamada do construtor**: uma linha extra em `site_casos` com `tipo = 'azul'` e `horas` = contagem, ou uma
   tabela pequena de resumo. O painel mostra "Azul Cargo: N sem rastreio (problema conhecido)".
 - `coletas`: fonte `travados`, para o "Atualizado às" e para a saúde da coleta.
+- `site_conferidos` (decisão do usuário 08/12, opção B): `chave` PK, `quem` (e-mail de quem marcou), `quando`.
+  A chave segue a do aviso antigo: travado/sem rastreio = `<pedido>:<etapa>` (nova etapa = chave nova, volta a
+  contar); duplicado = `dup:<ids do grupo unidos por +>`. **Não** é apagada pela coleta; limpar chaves com mais
+  de 30 dias (chamada do construtor de onde).
 
 ### Coletor (`coletores/coletar-travados.mjs`)
 - Mesmo esqueleto de `coletar-despacho.mjs`: `criarVtex`, `criarD1Rest`, `aplicarComRetentativa`,
@@ -103,6 +108,15 @@ separada do GitHub Actions (~240 min/mês, com a cota grátis de 2.000 apertada)
 - Link do Admin: `https://<conta>.myvtex.com/admin/orders/<id>`; a conta vem do ambiente/config do produto
   (**chamada do construtor** de onde ler; hoje a conta é `tfchmj`).
 
+### Conferido (opção B)
+- Cada caso (linha de travado/sem rastreio, ou grupo de duplicado) tem um botão **Conferido**. Marcado, o caso
+  continua na lista em cinza ("Conferido por Fulano às 14:10") e **deixa de contar** nos cartões de pendência e no
+  número do menu. Botão **Desfazer** no mesmo lugar.
+- `POST /api/pedidos/site/conferido` `{ chave, conferido: true|false }`, permissão da aba `pedidos` (qualquer
+  pessoa da aba pode marcar). Grava/apaga em `site_conferidos` e registra na auditoria do painel, se o padrão
+  existente permitir sem esforço (chamada do construtor).
+- `GET /api/pedidos/site` devolve `conferido: { quem, quando } | null` em cada caso.
+
 ### Tela (aba Pedidos)
 Parte nova **acima** do "Falta faturar", porque é para onde o número do menu leva:
 
@@ -122,8 +136,8 @@ Azul Cargo: 4 faturados sem rastreio (problema conhecido da integração)
 - Visual igual ao resto da aba (cartões `c5`/pílulas, `tabela-despacho`).
 
 ### Número no menu
-- Item "Pedidos" ganha um selo com o total de casos do site (travado + sem rastreio + duplicados contados por
-  grupo; Azul não conta). Zero: sem selo.
+- Item "Pedidos" ganha um selo com o total de casos do site **não conferidos** (travado + sem rastreio +
+  duplicados contados por grupo; Azul não conta). Zero: sem selo.
 - Atualiza ao abrir o painel, ao trocar de aba e a cada 5 min com a página aberta (a coleta é de 30 em 30 min).
 - Só para quem tem a aba `pedidos`.
 
