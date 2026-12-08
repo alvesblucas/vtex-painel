@@ -3,13 +3,20 @@ import assert from 'node:assert/strict';
 import { criarD1Falso } from './d1-falso.mjs';
 
 const TABELAS = ['mcp_uso', 'pedidos', 'itens', 'estoque_dia', 'estoque_lista', 'saude_dia', 'automacoes',
-  'pedidos_alerta', 'avaliacoes', 'avaliacao_envio', 'outlet', 'coletas', 'perfis', 'usuarios', 'auditoria', 'opcoes'];
+  'pedidos_alerta', 'avaliacoes', 'avaliacao_envio', 'outlet', 'coletas', 'perfis', 'usuarios', 'auditoria', 'opcoes',
+  'despacho_aberto', 'despacho_historico'];
 
 test('cria todas as tabelas', async () => {
   const db = await criarD1Falso();
   const { results } = await db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
   const nomes = results.map((r) => r.name);
   for (const t of TABELAS) assert.ok(nomes.includes(t), `falta a tabela ${t}`);
+});
+
+test('despacho_historico tem índice por dia', async () => {
+  const db = await criarD1Falso();
+  const { results } = await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='despacho_historico'").all();
+  assert.ok(results.map((r) => r.name).includes('despacho_historico_dia'), 'falta o índice despacho_historico_dia');
 });
 
 test('perfis padrão', async () => {

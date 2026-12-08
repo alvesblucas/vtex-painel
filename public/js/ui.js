@@ -1,5 +1,6 @@
 // Formatação e componentes de tela. Dinheiro chega em centavos inteiros.
 import { icone } from './icones.js';
+import { dentroDoExpediente } from './expediente.js';
 import { contar } from './movimento.js';
 import { VERSAO } from './versao.js';
 
@@ -169,13 +170,14 @@ export function avisoDados(el, coletas = [], agenda = {}, { agora = Date.now(), 
   for (const fonte of fontes) {
     const c = porFonte.get(fonte);
     const horasMax = Number(agenda[fonte]?.horasMax);
+    const dentro = dentroDoExpediente(agenda[fonte]?.expediente, agora, fusoHoras);
     if (!c) {
-      avisos.push(['aviso', 'sem coleta', `Coleta de ${fonte}: nenhuma coleta concluída`]);
+      if (dentro) avisos.push(['aviso', 'sem coleta', `Coleta de ${fonte}: nenhuma coleta concluída`]);
     } else if (!c.ok) {
       const boa = ultimaBoa(c);
       const ate = boa ? `dados até ${quando(boa, fusoHoras)}` : 'nenhuma coleta concluída ainda';
       avisos.push(['erro', 'falhou', `Última coleta de ${fonte} falhou às ${quando(c.quando, fusoHoras)}; ${ate}`]);
-    } else if (Number.isFinite(horasMax) && horasMax > 0 && agora - Date.parse(c.quando) > horasMax * 3600000) {
+    } else if (dentro && Number.isFinite(horasMax) && horasMax > 0 && agora - Date.parse(c.quando) > horasMax * 3600000) {
       avisos.push(['aviso', 'atrasada', `Dados de ${fonte} até ${quando(c.quando, fusoHoras)} (${ha(c.quando)}; esperado a cada ${horasMax} h)`]);
     }
   }

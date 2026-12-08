@@ -1,0 +1,119 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { onRequest } from '../functions/api/_middleware.js';
+import { limparCacheUsuarios } from '../functions/_lib/permissoes.js';
+import * as lista from '../functions/api/pedidos/despacho.js';
+import * as historico from '../functions/api/pedidos/despacho/historico.js';
+import { situacao } from '../coletores/despacho-regras.mjs';
+import { criarD1Falso } from './d1-falso.mjs';
+
+const L = 'http://localhost:8788';
+const HORA = 3600000;
+
+async function pedir(db, rota, handler, email = 'gestao@exemplo.com') {
+  const ctx = {
+    request: new Request(`${L}${rota}`),
+    env: { DB: db, DEV_EMAIL: email, SUPER_ADMIN: 'chefe@exemplo.com' },
+    data: {},
+    params: {},
+    waitUntil: () => {},
+  };
+  ctx.next = () => handler.onRequestGet(ctx);
+  const r = await onRequest(ctx);
+  return { status: r.status, corpo: await r.json() };
+}
+
+async function banco() {
+  const db = await criarD1Falso();
+  const iu = 'INSERT INTO usuarios (email, nome, perfil, ajustes, admin, ativo) VALUES (?,?,?,?,?,1)';
+  await db.prepare(iu).bind('gestao@exemplo.com', 'Gê', 'gestao', null, 0).run();
+  await db.prepare(iu).bind('mkt@exemplo.com', 'Mari', 'marketing', null, 0).run();
+  await db.prepare('INSERT INTO coletas (fonte, quando, ok, registros, erro) VALUES (?,?,?,?,?)')
+    .bind('despacho', '2026-03-08T03:00:00.000Z', 1, 5, null).run();
+  return db;
+}
+
+const iso = (ms) => new Date(ms).toISOString();
+async function aberto(db, id, mkt, prazo, { fonte = 'regra', chegouAtrasado = 0 } = {}) {
+  await db.prepare('INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, mkt, iso(Date.now() - 5 * HORA), iso(Date.now() - 4 * HORA), prazo, prazo ? fonte : 'sem_regra', 'ready-for-handling', chegouAtrasado, '', iso(Date.now())).run();
+}
+async function hist(db, id, mkt, dia, folga, { fonte = 'regra', compra = '2026-03-01T10:00:00.000Z', faturado = '2026-03-01T20:00:00.000Z' } = {}) {
+  await db.prepare('INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado, folga_min) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(id, mkt, dia, compra, compra, null, fonte, faturado, folga).run();
+}
+
+beforeEach(() => limparCacheUsuarios());
+
+test('sem a aba pedidos: 403', async () => {
+  const db = await banco();
+  assert.equal((await pedir(db, '/api/pedidos/despacho', lista, 'mkt@exemplo.com')).status, 403);
+  assert.equal((await pedir(db, '/api/pedidos/despacho/historico', historico, 'mkt@exemplo.com')).status, 403);
+});
+
+test('lista ordena sem regra primeiro e depois por prazo; contagem por situação', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  const prazos = { p1: agora - HORA, p2: agora + 3 * 24 * HORA, p3: agora + 24 * HORA, p4: null, p5: agora + 2 * HORA };
+  await aberto(db, 'p1', 'AAA', iso(prazos.p1), { chegouAtrasado: 1 });
+  await aberto(db, 'p2', 'BBB', iso(prazos.p2));
+  await aberto(db, 'p3', 'AAA', iso(prazos.p3));
+  await aberto(db, 'p4', 'CCC', null);
+  await aberto(db, 'p5', 'AAA', iso(prazos.p5));
+  const { status, corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  assert.equal(status, 200);
+  const ordem = corpo.pedidos.map((p) => p.pedido_id);
+  assert.equal(ordem[0], 'p4');
+  assert.deepEqual(ordem.slice(1), ['p1', 'p5', 'p3', 'p2']);
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').chegou_atrasado, true);
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p4').chegou_atrasado, false);
+  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1 };
+  for (const [id, ms] of Object.entries(prazos)) {
+    const s = ms === null ? 'sem_regra' : situacao(iso(ms), agora, -3);
+    assert.equal(corpo.pedidos.find((p) => p.pedido_id === id).situacao, s);
+    if (s in esp) esp[s]++;
+  }
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').situacao, 'atrasado');
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p2').situacao, 'no_prazo');
+  assert.deepEqual(corpo.contagem, esp);
+  assert.equal(corpo.atualizado, '2026-03-08T03:00:00.000Z');
+});
+
+test('histórico agrega por marketplace', async () => {
+  const db = await banco();
+  await hist(db, 'h1', 'AAA', '2026-03-01', 300);
+  await hist(db, 'h2', 'AAA', '2026-03-01', 60, { faturado: '2026-03-01T12:00:00.000Z' });
+  await hist(db, 'h3', 'AAA', '2026-03-02', -30, { faturado: '2026-03-01T14:00:00.000Z' });
+  await hist(db, 'h4', 'AAA', '2026-03-02', null, { fonte: 'sem_regra', faturado: '2026-03-01T16:00:00.000Z' });
+  await hist(db, 'h5', 'BBB', '2026-03-02', 500);
+  const { corpo } = await pedir(db, '/api/pedidos/despacho/historico?de=2026-03-01&ate=2026-03-07', historico);
+  assert.equal(corpo.dadosAte, '2026-03-08T03:00:00.000Z');
+  assert.deepEqual(corpo.marketplaces.map((m) => m.marketplace), ['AAA', 'BBB']);
+  const a = corpo.marketplaces[0];
+  assert.equal(a.pedidos, 4);
+  assert.equal(a.pctUltimas2h, 33.3);
+  assert.equal(a.pctAtrasados, 33.3);
+  // horas compra->faturado: 10, 2, 4, 6 -> mediana 5
+  assert.equal(a.medianaHoras, 5);
+});
+
+test('histórico: só sem_regra dá porcentagens nulas; respeita o período', async () => {
+  const db = await banco();
+  await hist(db, 'h1', 'AAA', '2026-03-01', null, { fonte: 'sem_regra' });
+  await hist(db, 'h2', 'BBB', '2026-02-01', 10);
+  const { corpo } = await pedir(db, '/api/pedidos/despacho/historico?de=2026-03-01&ate=2026-03-07', historico);
+  assert.equal(corpo.marketplaces.length, 1);
+  assert.equal(corpo.marketplaces[0].pctAtrasados, null);
+  assert.equal(corpo.marketplaces[0].pctUltimas2h, null);
+});
+
+test('lista desempata por pedido_id (sem prazo e prazos iguais)', async () => {
+  const db = await banco();
+  const igual = iso(Date.now() + 5 * HORA);
+  await aberto(db, 'z9', 'CCC', null);
+  await aberto(db, 'a1', 'CCC', null);
+  await aberto(db, 'y8', 'AAA', igual);
+  await aberto(db, 'b2', 'AAA', igual);
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['a1', 'z9', 'b2', 'y8']);
+});

@@ -300,6 +300,12 @@ input[type="date"].input { color-scheme: dark; font-family: var(--mono); font-si
 
 /* ---------- grade e cartões (usados pelas views) ---------- */
 .grade { display: grid; gap: var(--gap); grid-template-columns: repeat(12, minmax(0, 1fr)); }
+/* cartões em fileira de 5: uma linha no desktop; nas telas estreitas, 2 por linha como o s3 */
+.c5 { grid-column: span 6; }
+@media (min-width: 1001px) {
+  .grade.cartoes:has(> .c5) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .c5 { grid-column: span 1; }
+}
 .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s6 { grid-column: span 6; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
 /* bloco: fundo sólido, borda de 1 px e raio de 14 px (KPIs, seções de gráfico e tabelas) */
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-bloco); padding: 18px 20px; min-width: 0; position: relative; }
@@ -568,7 +574,7 @@ button.barra-linha:hover .pilha { filter: brightness(1.15); }
   .cartoes .s4 { grid-column: span 6; }
 }
 @media (max-width: 600px) {
-  .cartoes .s3, .cartoes .s4 { grid-column: span 6; }
+  .cartoes .s3, .cartoes .s4, .cartoes .c5 { grid-column: span 6; }
   .grade.cartoes { gap: 10px; }
   .cartoes .card { padding: 12px 12px 10px; min-height: 134px; } /* rótulo em até duas linhas + pé em até duas (pílula + sub) */
   .cartoes .cartao-valor { font-size: 22px; line-height: 28px; letter-spacing: -.03em; margin: 8px 0 6px; }

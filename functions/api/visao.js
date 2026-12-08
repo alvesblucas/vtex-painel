@@ -1,5 +1,6 @@
 // Cartões das abas permitidas + alertas (coleta atrasada, queda de vendas de ontem). Alertas nunca trazem R$.
-import { clientes, dadosAte, filtrosDaRequisicao, hojeLocal, lerAgenda, pct, resumo } from '../_lib/consultas.js';
+import { dentroDoExpediente } from '../../public/js/expediente.js';
+import { clientes, dadosAte, filtrosDaRequisicao, fusoHoras, hojeLocal, lerAgenda, pct, resumo } from '../_lib/consultas.js';
 import { LISTAS, somarDias } from '../_lib/filtros.js';
 import { exigirAba, semValores } from '../_lib/permissoes.js';
 import { json } from '../_lib/resposta.js';
@@ -14,6 +15,7 @@ async function alertasDeColeta(db, env, agora) {
   for (const [fonte, regra] of Object.entries(lerAgenda(env))) {
     const horasMax = Number(regra?.horasMax);
     if (!Number.isFinite(horasMax) || horasMax <= 0) continue;
+    if (!dentroDoExpediente(regra?.expediente, agora, fusoHoras(env))) continue;
     const ultima = await dadosAte(db, fonte);
     const quando = ultima ? Date.parse(ultima) : NaN;
     if (Number.isNaN(quando)) {

@@ -68,6 +68,28 @@ test('avisoDados: falha diz até quando os dados valem', async () => {
   assert.match(el.innerHTML, /Última coleta de estoque falhou às 16\/11 00:45; nenhuma coleta concluída ainda/);
 });
 
+const EXP = { dias: [1, 2, 3, 4, 5, 6], inicio: '08:00', fim: '18:00' };
+
+test('avisoDados: atrasada fora do expediente não avisa', async () => {
+  const { avisoDados } = await import('../public/js/ui.js');
+  const el = { innerHTML: '', hidden: true };
+  const agora = Date.parse('2026-11-15T15:00:00Z'); // domingo 12:00 local
+  avisoDados(el, [{ fonte: 'despacho', ok: true, quando: '2026-11-14T15:00:00Z' }],
+    { despacho: { horasMax: 2, expediente: EXP } }, { agora });
+  assert.equal(el.innerHTML, '');
+  assert.equal(el.hidden, true);
+});
+
+test('avisoDados: falhou fora do expediente avisa', async () => {
+  const { avisoDados } = await import('../public/js/ui.js');
+  const el = { innerHTML: '', hidden: true };
+  const agora = Date.parse('2026-11-15T15:00:00Z');
+  avisoDados(el, [{ fonte: 'despacho', ok: false, quando: '2026-11-15T14:00:00Z' }],
+    { despacho: { horasMax: 2, expediente: EXP } }, { agora });
+  assert.match(el.innerHTML, /falhou/);
+  assert.equal(el.hidden, false);
+});
+
 test('CSV: ;, BOM, CRLF, centavos com vírgula, aspas escapadas', () => {
   const colunas = [
     { chave: 'nome', titulo: 'Produto' },

@@ -279,3 +279,48 @@ export function lerAgenda(env) {
 }
 
 export const invalido = (msg) => new ErroHttp(400, 'filtro-invalido', msg);
+
+// Despacho de marketplaces: lista em aberto (sem regra primeiro, depois o prazo mais urgente).
+export async function despachoAberto(db) {
+  const { results } = await db
+    .prepare(
+      `SELECT pedido_id, marketplace, compra, prazo, prazo_fonte, status, chegou_atrasado
+       FROM despacho_aberto ORDER BY prazo IS NULL DESC, prazo ASC, pedido_id ASC`,
+    )
+    .all();
+  return results.map((r) => ({ ...r, chegou_atrasado: !!r.chegou_atrasado }));
+}
+
+const um = (n) => Math.round(n * 10) / 10;
+
+// Histórico do período (por dia de faturamento) agregado por marketplace.
+export async function despachoHistorico(db, { de, ate }) {
+  const { results } = await db
+    .prepare('SELECT marketplace, compra, faturado, prazo_fonte, folga_min FROM despacho_historico WHERE dia >= ? AND dia <= ?')
+    .bind(de, ate)
+    .all();
+  const grupos = new Map();
+  for (const r of results) {
+    if (!grupos.has(r.marketplace)) grupos.set(r.marketplace, []);
+    grupos.get(r.marketplace).push(r);
+  }
+  const saida = [];
+  for (const [marketplace, linhas] of grupos) {
+    const horas = linhas
+      .map((l) => (Date.parse(l.faturado) - Date.parse(l.compra)) / HORA_MS)
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b);
+    const m = Math.floor(horas.length / 2);
+    const mediana = horas.length ? (horas.length % 2 ? horas[m] : (horas[m - 1] + horas[m]) / 2) : null;
+    const comRegra = linhas.filter((l) => l.prazo_fonte !== 'sem_regra' && l.folga_min !== null);
+    const taxa = (fn) => (comRegra.length ? um((comRegra.filter(fn).length / comRegra.length) * 100) : null);
+    saida.push({
+      marketplace,
+      pedidos: linhas.length,
+      medianaHoras: mediana === null ? null : um(mediana),
+      pctUltimas2h: taxa((l) => l.folga_min >= 0 && l.folga_min < 120),
+      pctAtrasados: taxa((l) => l.folga_min < 0),
+    });
+  }
+  return saida.sort((a, b) => b.pedidos - a.pedidos);
+}

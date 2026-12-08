@@ -14,7 +14,7 @@ migrations_dir = "migrations"
 LOJA_NOME = "Minha Loja"            # nome no topo do painel
 FUSO_HORAS = "-3"                   # fuso da loja em horas (datas AAAA-MM-DD locais)
 SUPER_ADMIN = "voce@exemplo.com"    # sempre vê tudo e administra usuários
-AGENDA_JSON = '{"pedidos":{"horasMax":3}}'   # atraso máximo por fonte antes do aviso amarelo
+AGENDA_JSON = '{"pedidos":{"horasMax":3},"despacho":{"horasMax":2,"expediente":{"dias":[1,2,3,4,5,6],"inicio":"08:00","fim":"18:00"}}}'   # atraso máximo por fonte antes do aviso amarelo (expediente opcional)
 # Login: Cloudflare Access (equipe e AUD da aplicação)
 ACCESS_TEAM = "minhaequipe"
 ACCESS_AUD = "aud-da-aplicacao-no-access"

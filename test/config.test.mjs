@@ -44,3 +44,57 @@ test('lista todos os problemas de uma vez', () => {
 test('JSON inválido -> erro menciona o caminho', () => {
   assert.throws(() => carregarConfig('nao-existe.json'), /nao-existe\.json/);
 });
+
+const PADRAO_DESPACHO = { marketplaces: {}, chegadaAtrasadaHoras: 2, feriados: 'brasilapi' };
+
+test('despacho padrão quando ausente', () => {
+  const o = exemplo(); delete o.despacho;
+  assert.deepEqual(validarConfig(o).despacho, PADRAO_DESPACHO);
+});
+
+test('despacho válido preservado com horaLimiteEmpurra padrão true', () => {
+  const o = exemplo();
+  o.despacho = { marketplaces: { AAA: { diasUteis: 1, horaLimite: '14:00' } } };
+  assert.deepEqual(validarConfig(o).despacho, {
+    ...PADRAO_DESPACHO,
+    marketplaces: { AAA: { diasUteis: 1, horaLimite: '14:00', horaLimiteEmpurra: true } },
+  });
+});
+
+test('despacho: diasUteis inválido -> erro com caminho', () => {
+  for (const d of [-1, 1.5, '1', null]) {
+    const o = exemplo(); o.despacho = { marketplaces: { AAA: { diasUteis: d } } };
+    assert.throws(() => validarConfig(o), /despacho\.marketplaces\.AAA\.diasUteis/);
+  }
+});
+
+test('despacho: horaLimite inválida -> erro com caminho', () => {
+  for (const h of ['25:00', '8h', '12:60', 14]) {
+    const o = exemplo(); o.despacho = { marketplaces: { AAA: { diasUteis: 1, horaLimite: h } } };
+    assert.throws(() => validarConfig(o), /despacho\.marketplaces\.AAA\.horaLimite/);
+  }
+});
+
+test('despacho: feriados inválido -> erro', () => {
+  const o = exemplo(); o.despacho = { feriados: 'x' };
+  assert.throws(() => validarConfig(o), /despacho\.feriados/);
+});
+
+test('despacho: afiliado do site -> erro', () => {
+  const o = exemplo(); o.despacho = { marketplaces: { GSM: { diasUteis: 1 } } };
+  assert.throws(() => validarConfig(o), /despacho\.marketplaces\.GSM: afiliado do site/);
+});
+
+test('agenda.despacho.expediente válido preservado', () => {
+  const o = exemplo();
+  o.agenda.despacho = { horasMax: 2, expediente: { dias: [1, 2, 3], inicio: '08:00', fim: '18:00' } };
+  assert.deepEqual(validarConfig(o).agenda.despacho.expediente, { dias: [1, 2, 3], inicio: '08:00', fim: '18:00' });
+});
+
+test('agenda.despacho.expediente inválido -> erro', () => {
+  for (const e of [{ dias: [7], inicio: '08:00', fim: '18:00' }, { dias: [1], inicio: '8h', fim: '18:00' },
+    { dias: [], inicio: '08:00', fim: '18:00' }, { dias: [1], inicio: '18:00', fim: '08:00' }, { dias: [1], inicio: '08:00', fim: '08:00' }]) {
+    const o = exemplo(); o.agenda.despacho = { horasMax: 2, expediente: e };
+    assert.throws(() => validarConfig(o), /agenda\.despacho\.expediente/);
+  }
+});
