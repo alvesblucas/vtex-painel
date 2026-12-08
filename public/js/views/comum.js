@@ -83,7 +83,7 @@ export function pintarFileira(el, lista, classe) {
 export function htmlSubAbas(aba, itens, atual) {
   const link = (it, i) => {
     const href = i === 0 ? `#${aba}` : `#${aba}/${it.id}`;
-    const n = Number.isFinite(it.n) ? ` <span class="n${it.alerta && it.n > 0 ? ' alerta' : ''}">${it.n}</span>` : '';
+    const n = Number.isFinite(it.n) ? ` <span class="n${it.alerta && it.n > 0 ? ' n-alerta' : ''}">${it.n}</span>` : '';
     const sel = it.id === atual;
     return `<a href="${esc(href)}" role="tab" aria-selected="${sel}"${sel ? ' class="on"' : ''}>${esc(it.rotulo)}${n}</a>`;
   };

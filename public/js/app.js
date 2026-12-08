@@ -8,7 +8,7 @@ import { avisoDados, carregando, dadosAte, erroCartao, esc, iniciais, pronto, ro
 
 const ABAS = ROTULOS_ABAS;
 const ADMIN = { usuarios: 'Usuários e permissões' };
-const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'pedidos', 'usuarios']);
+const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'estoque', 'pedidos', 'usuarios']);
 const ABAS_COM_FILTRO = ['visao', 'vendas', 'clientes', 'pedidos'];
 const LEGADO = '/legado/';
 // Linha abaixo do título de cada aba (vazio = sem subtítulo).

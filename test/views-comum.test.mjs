@@ -78,7 +78,7 @@ test('htmlSubAbas: links #aba/sub, só a atual selecionada, número alerta quand
   assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
   assert.match(html, /href="#estoque\/pedido-feito"[^>]*aria-selected="true"/);
   assert.match(html, /href="#estoque"[^>]*aria-selected="false"/); // a primeira não leva a sub no link
-  assert.match(html, /class="n alerta">38</);
+  assert.match(html, /class="n n-alerta">38</);
   assert.match(html, /class="n">0</);
   assert.match(html, /Pedido &lt;feito&gt;/);
   assert.equal((html.match(/class="n/g) ?? []).length, 2); // sem número quando n não vem

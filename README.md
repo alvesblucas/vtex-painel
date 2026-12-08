@@ -157,6 +157,16 @@ node coletores/coletar-despacho.mjs --config config.json [--saida-novos novos.md
 
 `--saida-novos` grava uma tabela em Markdown com os pedidos com caso novo desde a última execução (atrasado, vence hoje, chegou atrasado à VTEX ou sem regra), para alertas. Agende de hora em hora, por exemplo `cron: '7 * * * *'` no GitHub Actions.
 
+### Estoque (Compras)
+
+`coletores/coletar-estoque.mjs --config <arquivo>` lê a **busca pública** da loja (sem credencial VTEX) no endereço
+`estoque.host` do config (ex.: `"estoque": { "host": "https://www.minhaloja.com.br" }`) e grava: produtos sem estoque
+desde quando, os 200 mais vendidos sem estoque, o que voltou (14 dias) e a série diária. Se ler menos de 90% do total sem
+estoque, não grava nada. Rode de 1 a 2 vezes por dia útil. Na aba **Estoque** quem tem a aba marca **pedido feito** com
+a previsão de chegada (sub-abas Comprar / Pedido feito / Voltaram ao estoque, número no menu e planilha por sub-aba).
+Produto com pedido feito só sai como "voltou" se a loja mostrá-lo disponível; se sumir do catálogo, o pedido fica como
+"fora do site". Importação única de um histórico anterior: `--importar <painel.json>`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):
