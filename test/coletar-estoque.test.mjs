@@ -12,7 +12,7 @@ const prod = (id, { disponivel = false, preco = 10 } = {}) => ({
 });
 
 // Loja falsa: departamentos 1 e 2; `zerados` = ids sem estoque (ordem = mais vendidos); `existem` = catálogo.
-function lojaFalsa({ zerados, existem = null, total = null, cortarDep2 = false }) {
+function lojaFalsa({ zerados, existem = null, total = null, cortarDep2 = false, semTotal = false, arvoreVazia = false }) {
   const chamadas = [];
   const dep = (id) => (Number(id) % 2 ? '1' : '2');
   return {
@@ -20,7 +20,7 @@ function lojaFalsa({ zerados, existem = null, total = null, cortarDep2 = false }
     async buscar(caminho) {
       chamadas.push(caminho);
       const u = new URL(caminho, 'http://falso');
-      if (u.pathname.endsWith('/category/tree/1')) return { json: [{ id: 1 }, { id: 2 }], recursos: 0 };
+      if (u.pathname.endsWith('/category/tree/1')) return { json: arvoreVazia ? [] : [{ id: 1 }, { id: 2 }], recursos: 0 };
       const fqs = u.searchParams.getAll('fq');
       const de = Number(u.searchParams.get('_from'));
       const ate = Number(u.searchParams.get('_to'));
@@ -36,7 +36,8 @@ function lojaFalsa({ zerados, existem = null, total = null, cortarDep2 = false }
         lista = zerados.map((id) => prod(id)).filter((p) => !c || c === `C:/${dep(p.productId)}/`);
         if (c === 'C:/2/' && cortarDep2) lista = [];
       }
-      return { json: lista.slice(de, ate + 1), recursos: total ?? zerados.length };
+      if (porId) return { json: lista, recursos: lista.length };
+      return { json: lista.slice(de, ate + 1), recursos: semTotal ? null : (total ?? zerados.length) };
     },
   };
 }
@@ -182,4 +183,27 @@ test('criarBusca: lê o total do header resources, tenta de novo no 5xx e não r
   assert.deepEqual(await buscar('/x'), { json: [1], recursos: 2705 });
   const nao = criarBusca('https://loja', { fetch: async () => ({ ok: false, status: 404 }), esperar: async () => {} });
   await assert.rejects(nao('/y'), /404/);
+});
+
+test('sem o total da busca (header ausente): falha sem gravar', async () => {
+  const { db, deps } = await montar(lojaFalsa({ zerados: ['1', '3'] }));
+  await rodarEstoque({ agoraMs: AGORA }, deps);
+  await assert.rejects(rodarEstoque({ agoraMs: AGORA + DIA }, { ...deps, buscar: lojaFalsa({ zerados: ['1'], semTotal: true }).buscar }), /total/);
+  assert.equal((await todas(db, 'SELECT * FROM estoque_zerados')).length, 2);
+});
+
+test('busca vazia (árvore vazia ou total 0) com registro anterior: falha sem apagar o histórico', async () => {
+  const { db, deps } = await montar(lojaFalsa({ zerados: ['1', '3'] }));
+  await rodarEstoque({ agoraMs: AGORA }, deps);
+  await assert.rejects(rodarEstoque({ agoraMs: AGORA + DIA }, { ...deps, buscar: lojaFalsa({ zerados: ['1', '3'], arvoreVazia: true }).buscar }), /nenhum/i);
+  await assert.rejects(rodarEstoque({ agoraMs: AGORA + DIA }, { ...deps, buscar: lojaFalsa({ zerados: [] }).buscar }), /nenhum/i);
+  assert.equal((await todas(db, 'SELECT * FROM estoque_zerados')).length, 2);
+  assert.equal((await todas(db, 'SELECT * FROM estoque_voltaram')).length, 0);
+});
+
+test('produto do top anterior que sumiu do catálogo não aparece como voltou', async () => {
+  const { db, deps } = await montar(lojaFalsa({ zerados: ['1', '2', '3'] }));
+  await rodarEstoque({ agoraMs: AGORA }, deps);
+  await rodarEstoque({ agoraMs: AGORA + DIA }, { ...deps, buscar: lojaFalsa({ zerados: ['1'], existem: ['1', '2'] }).buscar });
+  assert.deepEqual((await todas(db, 'SELECT produto_id FROM estoque_voltaram')).map((r) => r.produto_id), ['2']);
 });

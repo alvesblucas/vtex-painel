@@ -179,7 +179,7 @@ export async function render(el, ctx) {
   const sub = PAINEIS[ctx.sub] ? ctx.sub : 'site';
   ctx.aplicaveis(sub === 'historico' ? ['periodo'] : []);
   const { raiz } = estrutura(el, `pedidos-${sub}`, `
-    <div data-b="subabas">${htmlSubAbas('pedidos', itensSubPedidos(null, null), sub)}</div>
+    <div data-b="subabas">${htmlSubAbas('pedidos', itensSubPedidos(null, null), sub, ctx.filtros)}</div>
     ${PAINEIS[sub]}`, 'dados');
   const b = (k) => raiz.querySelector(`[data-b="${k}"]`);
   const fuso = Number.isFinite(ctx.eu?.fusoHoras) ? ctx.eu.fusoHoras : -3;
@@ -198,7 +198,7 @@ export async function render(el, ctx) {
   const obter = memo('/api/pedidos/despacho');
   let contSite = null;
   let contMkt = null;
-  const pintarSubAbas = () => { b('subabas').innerHTML = htmlSubAbas('pedidos', itensSubPedidos(contSite, contMkt), sub); };
+  const pintarSubAbas = () => { b('subabas').innerHTML = htmlSubAbas('pedidos', itensSubPedidos(contSite, contMkt), sub, ctx.filtros); };
   const numeros = Promise.all([
     obterSite().then((d) => { contSite = d.contagem ?? null; }, () => {}),
     obter().then((d) => { contMkt = d.contagem ?? contarSituacoes(d.pedidos ?? []); }, () => {}),

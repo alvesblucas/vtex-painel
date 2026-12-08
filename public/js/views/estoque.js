@@ -156,7 +156,7 @@ export async function render(el, ctx) {
        <label class="filtro-select"><span class="filtro-rotulo">Categoria</span><select data-b="categoria" aria-label="Filtrar por categoria"></select></label>`
     : '';
   const { raiz } = estrutura(el, `estoque-${sub}`, `
-    <div data-b="subabas">${htmlSubAbas('estoque', itensSubEstoque(null), sub)}</div>
+    <div data-b="subabas">${htmlSubAbas('estoque', itensSubEstoque(null), sub, ctx.filtros)}</div>
     ${sub === 'comprar' ? `<section class="secao" aria-label="Resumo" data-b="cartoes">${cartoesEsqueleto(4, 's3')}</section>` : ''}
     <section class="card secao">
       <div class="ferramentas-estoque">
@@ -197,7 +197,7 @@ export async function render(el, ctx) {
   };
   const pintarTudo = (d) => {
     dados = d;
-    b('subabas').innerHTML = htmlSubAbas('estoque', itensSubEstoque(d.contagem), sub);
+    b('subabas').innerHTML = htmlSubAbas('estoque', itensSubEstoque(d.contagem), sub, ctx.filtros);
     if (sub === 'comprar') {
       pintarFileira(b('cartoes'), itensCartoesEstoque(d.cartoes ?? {}, Boolean(d.atualizado)), 's3');
       const marca = b('marca').value;

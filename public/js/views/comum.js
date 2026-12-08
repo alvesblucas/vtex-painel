@@ -1,5 +1,5 @@
 // Peças comuns às views: estrutura reaproveitada entre filtros e blocos que carregam sozinhos.
-import { CMPS } from '../estado.js';
+import { CMPS, montarHash } from '../estado.js';
 import { cartao, erroCartao, esc, pronto } from '../ui.js';
 
 // data-esqueleto marca o placeholder: bloco() não o reescreve se ele já está na tela.
@@ -79,10 +79,11 @@ export function pintarFileira(el, lista, classe) {
   el.querySelectorAll('.card').forEach((card, i) => cartao(card, lista[i]));
 }
 
-// Sub-abas (estilo "linha embaixo"): links #aba/sub, a primeira sem sub no link; número opcional, amarelo se alerta.
-export function htmlSubAbas(aba, itens, atual) {
+// Sub-abas (estilo "linha embaixo"): links #aba/sub com os filtros atuais, a primeira sem sub no link; número
+// opcional, amarelo se alerta.
+export function htmlSubAbas(aba, itens, atual, filtros = null) {
   const link = (it, i) => {
-    const href = i === 0 ? `#${aba}` : `#${aba}/${it.id}`;
+    const href = filtros ? montarHash(aba, filtros, it.id) : i === 0 ? `#${aba}` : `#${aba}/${it.id}`;
     const n = Number.isFinite(it.n) ? ` <span class="n${it.alerta && it.n > 0 ? ' n-alerta' : ''}">${it.n}</span>` : '';
     const sel = it.id === atual;
     return `<a href="${esc(href)}" role="tab" aria-selected="${sel}"${sel ? ' class="on"' : ''}>${esc(it.rotulo)}${n}</a>`;

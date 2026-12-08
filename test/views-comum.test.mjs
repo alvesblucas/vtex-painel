@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cartoesEsqueleto, htmlSubAbas } from '../public/js/views/comum.js';
+import { filtrosPadrao, intervaloDe } from '../public/js/estado.js';
 
 const nomes = (html) => [...html.matchAll(/view-transition-name: (kpi-[a-z]+)/g)].map((m) => m[1]);
 
@@ -82,4 +83,11 @@ test('htmlSubAbas: links #aba/sub, só a atual selecionada, número alerta quand
   assert.match(html, /class="n">0</);
   assert.match(html, /Pedido &lt;feito&gt;/);
   assert.equal((html.match(/class="n/g) ?? []).length, 2); // sem número quando n não vem
+});
+
+test('htmlSubAbas mantém os filtros (período) nos links das sub-abas', () => {
+  const f = { ...filtrosPadrao('2026-12-08'), periodo: '7d', ...intervaloDe('7d', '2026-12-08') };
+  const html = htmlSubAbas('pedidos', [{ id: 'site', rotulo: 'Site' }, { id: 'historico', rotulo: 'Histórico' }], 'site', f);
+  assert.match(html, /href="#pedidos\?p=7d"/);
+  assert.match(html, /href="#pedidos\/historico\?p=7d"/);
 });

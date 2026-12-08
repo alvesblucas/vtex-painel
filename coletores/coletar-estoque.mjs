@@ -25,7 +25,7 @@ const diaLocal = (ms, fuso) => new Date(ms + fuso * 3_600_000).toISOString().sli
 const pagina = (query, de) => `${BUSCA}?${query}&_from=${de}&_to=${de + PAGINA - 1}`;
 
 // IDs de todos os produtos sem estoque, departamento por departamento; trava se a busca vier incompleta.
-async function idsSemEstoque(buscar) {
+async function idsSemEstoque(buscar, registrados) {
   const { json: arvore } = await buscar('/api/catalog_system/pub/category/tree/1');
   const ids = new Set();
   for (const dep of arvore ?? []) {
@@ -36,6 +36,9 @@ async function idsSemEstoque(buscar) {
     }
   }
   const { recursos: esperado } = await buscar(pagina(SEM_ESTOQUE, 0));
+  if (!Number.isFinite(esperado) || esperado < 0) throw new Error('busca pública sem o total de produtos sem estoque; nada gravado');
+  // Árvore vazia, página de manutenção ou total 0 com histórico: apagaria o registro inteiro.
+  if (ids.size === 0 && registrados > 0) throw new Error('nenhum produto sem estoque lido; nada gravado');
   // resposta parcial da API apagaria o histórico de quem continua sem estoque
   if (ids.size < esperado * MINIMO_LIDO) throw new Error(`leu ${ids.size} de ${esperado} sem estoque; nada gravado`);
   return ids;
@@ -69,7 +72,7 @@ export async function rodarEstoque({ agoraMs, fusoHoras = -3 }, deps) {
     const topAnterior = await d1.consulta('SELECT produto_id, nome, marca, ref, url FROM estoque_top');
     const pedidos = await d1.consulta('SELECT produto_id, previsao, nome, marca, ref, url FROM compras_pedidos');
 
-    const ids = await idsSemEstoque(buscar);
+    const ids = await idsSemEstoque(buscar, anterior.size);
     const top = await topSemEstoque(buscar);
     const { entraram, sairam } = atualizarRegistro(anterior, ids, hoje, anterior.size === 0);
 
@@ -91,6 +94,9 @@ export async function rodarEstoque({ agoraMs, fusoHoras = -3 }, deps) {
     const comPedido = new Set(pedidos.map((p) => p.produto_id));
     for (const t of topAnterior) {
       if (ids.has(t.produto_id) || comPedido.has(t.produto_id)) continue;
+      // Sumiu da lista porque foi desativado ou saiu do catálogo: não é "voltou ao estoque".
+      const { json: achados } = await buscar(`${BUSCA}?fq=productId:${t.produto_id}`);
+      if (!(achados ?? []).some(temOfertaDisponivel)) continue;
       voltaram.push({ produto_id: t.produto_id, voltou: hoje, nome: t.nome, marca: t.marca, ref: t.ref, url: t.url, tinha_pedido: 0, previsao: null });
     }
 
@@ -152,7 +158,7 @@ export function criarBusca(host, { fetch: f = globalThis.fetch, esperar = dormir
   return async (caminho) => {
     for (let i = 1; ; i++) {
       const r = await f(`${host}${caminho}`).catch((e) => ({ ok: false, status: e.message }));
-      if (r.ok) return { json: await r.json(), recursos: Number((r.headers.get('resources') || '/0').split('/')[1]) || 0 };
+      if (r.ok) return { json: await r.json(), recursos: Number((r.headers.get('resources') ?? '').split('/')[1] ?? NaN) };
       if (i >= TENTATIVAS || (r.status >= 400 && r.status < 500)) throw new Error(`${caminho} respondeu ${r.status}`);
       await esperar(5000 * i);
     }
