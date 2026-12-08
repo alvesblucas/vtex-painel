@@ -71,7 +71,12 @@ separada do GitHub Actions (~240 min/mês, com a cota grátis de 2.000 apertada)
 ### Coletor (`coletores/coletar-travados.mjs`)
 - Mesmo esqueleto de `coletar-despacho.mjs`: `criarVtex`, `criarD1Rest`, `aplicarComRetentativa`,
   `registrarColeta` (ok/erro), `limparErro`, feriados por `criarFeriados`.
-- Canal do site vem de `cfg.canalSite` (já existe, "1"). Limites e expediente: constantes do módulo de regras
+- **Pedido do site = `salesChannelId` igual a `cfg.canalSite` ("1")**, exatamente o filtro do script atual (não
+  olha afiliado). Os marketplaces não caem no canal 1 hoje (o despacho e o travados já rodam sem sobreposição),
+  então não há caso em dobro. Pedidos de afiliado no canal 1 (GSM/FBX = "Site") entram, como hoje.
+- Pedido cujo detalhe falhou nesta coleta **mantém a linha da coleta anterior** em `site_casos` (não some por
+  falha passageira). Fora isso, as janelas são as de hoje (30 dias em aberto, 10 dias faturados, 48h duplicados):
+  o caso sai do painel quando sai da janela, igual ao alcance do script atual. Limites e expediente: constantes do módulo de regras
   (como hoje); **chamada do construtor** levar para o config se for simples.
 - Erro de detalhe por pedido não derruba a coleta (pula e loga só o número); se mais da metade falhar, a coleta
   falha e grava `ok = 0`.
@@ -82,8 +87,13 @@ separada do GitHub Actions (~240 min/mês, com a cota grátis de 2.000 apertada)
 - Novo passo "Coletar pedidos do site" logo depois de "Coletar despacho", com
   `if: ${{ !cancelled() }}` (roda mesmo se o despacho falhar) e os mesmos segredos. O passo proposital
   "Avisar por e-mail" do despacho continua sendo o último.
-- O vigia (`scripts/vigia-regras.mjs`) deixa de conferir "Pedidos travados"; a saúde da coleta do site aparece
-  pelo `coletas` (e pelo vigia do "Painel (despacho)", já existente).
+- O vigia (`scripts/vigia-regras.mjs`) deixa de conferir "Pedidos travados". Se o passo novo falhar, o job do
+  despacho falha numa etapa que não é a proposital ("Avisar por e-mail"), e o vigia do "Painel (despacho)" já
+  acusa. Além disso, `agenda.travados` no config (`horasMax: 2`, mesmo expediente do despacho) para o painel
+  mostrar "coleta atrasada" na parte do site, como faz no despacho.
+- **Disparo confiável:** a tarefa do Windows "Bisturi - Prazo de despacho" já dispara o `painel-despacho.yml` a
+  cada 30 min no expediente; como a coleta do site vai no mesmo job, ela herda esse disparo. A tarefa
+  "Bisturi - Pedidos travados" pode ser removida sem perda.
 
 ### API
 - `GET /api/pedidos/site` (permissão da aba `pedidos`): `{ casos: [...], azul, contagem: { travado, sem_rastreio,
