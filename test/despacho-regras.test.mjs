@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado,
+  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado, liberacaoEtiqueta, etiquetaDoPedido,
 } from '../coletores/despacho-regras.mjs';
 
 const R1 = { diasUteis: 1 };
@@ -94,4 +94,24 @@ test('situacaoFaturado', () => {
   assert.equal(situacaoFaturado('2026-12-09T02:59:59Z', '2026-12-08T13:00:00Z'), 'faturado');
   assert.equal(situacaoFaturado('2026-12-08T17:00:00Z', '2026-12-08T18:00:00Z'), 'faturado_atrasado');
   assert.equal(situacaoFaturado(null, '2026-12-08T18:00:00Z'), 'faturado');
+});
+
+test('etiqueta da Amazon: libera às 16h (Brasília) do dia anterior à data de envio, em dia corrido', () => {
+  // envio terça 17/11 23:59 local -> etiqueta segunda 16/11 16:00 local (19:00Z)
+  assert.equal(liberacaoEtiqueta('2026-11-18T02:59:59.000Z', -3), '2026-11-16T19:00:00.000Z');
+  // envio segunda 16/11 -> domingo 15/11 às 16h (dia corrido, como na conversa com o Assistente do vendedor)
+  assert.equal(liberacaoEtiqueta('2026-11-17T02:59:59.000Z', -3), '2026-11-15T19:00:00.000Z');
+  // envio às 10h local também conta pelo dia local
+  assert.equal(liberacaoEtiqueta('2026-11-19T13:00:00.000Z', -3), '2026-11-18T19:00:00.000Z');
+  assert.equal(liberacaoEtiqueta(null, -3), null);
+});
+
+test('etiquetaDoPedido: só pedido Amazon (MZN-) com prazo; liberada a partir das 16h da véspera', () => {
+  const prazo = '2026-11-18T02:59:59.000Z';
+  const antes = Date.parse('2026-11-16T18:59:00.000Z');
+  const depois = Date.parse('2026-11-16T19:00:00.000Z');
+  assert.deepEqual(etiquetaDoPedido({ pedido_id: 'MZN-701-1_DBA', prazo }, antes, -3), { libera: '2026-11-16T19:00:00.000Z', liberada: false });
+  assert.deepEqual(etiquetaDoPedido({ pedido_id: 'MZN-701-1_DBA', prazo }, depois, -3), { libera: '2026-11-16T19:00:00.000Z', liberada: true });
+  assert.equal(etiquetaDoPedido({ pedido_id: 'RDM-1', prazo }, depois, -3), null);
+  assert.equal(etiquetaDoPedido({ pedido_id: 'MZN-701-2_DBA', prazo: null }, depois, -3), null);
 });

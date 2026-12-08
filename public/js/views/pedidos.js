@@ -42,6 +42,18 @@ export function textoFaturado(faturadoIso, agoraMs, fuso) {
   return dia(ms) === dia(agoraMs) ? `Faturado às ${hora}` : `Faturado em ${data} às ${hora}`;
 }
 
+// Etiqueta da Amazon (só pedidos em aberto): já dá para imprimir ou a partir de quando.
+// "hoje"/"amanhã" pelo dia local; outro dia leva a data.
+export function textoEtiqueta(etiqueta, fuso, agoraMs = Date.now()) {
+  if (!etiqueta?.libera) return '';
+  if (etiqueta.liberada) return 'Etiqueta liberada';
+  const [data, hora] = quando(etiqueta.libera, fuso).split(' ');
+  const dia = (ms) => new Date(ms + fuso * 3600000).toISOString().slice(0, 10);
+  const lib = dia(Date.parse(etiqueta.libera));
+  const quandoTxt = lib === dia(agoraMs) ? 'hoje' : lib === dia(agoraMs + 86400000) ? 'amanhã' : data;
+  return `Etiqueta ${quandoTxt} às ${hora}`;
+}
+
 // Texto do estado vazio: sem coleta concluída ainda não dá para dizer que não há pedidos.
 export function mensagemVazia(atualizado, marketplace = '') {
   if (!atualizado) return 'Coleta de despacho ainda não concluída.';
@@ -145,13 +157,14 @@ export function linhaPedido(p, agora, fuso) {
   const sit = p.situacao;
   const faturado = FATURADO.has(sit);
   const selo = p.chegou_atrasado ? ' <span class="pill st-aviso"><i aria-hidden="true"></i>chegou atrasado</span>' : '';
+  const etq = !faturado && p.etiqueta ? ` ${pill(p.etiqueta.liberada ? 'ok' : 'fora', textoEtiqueta(p.etiqueta, fuso, agora))}` : '';
   return `<tr${faturado ? ' class="faturado"' : ''}>
       <td>${esc(p.marketplace)}</td>
       <td class="num">${esc(p.pedido_id)}</td>
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))}</td>
       <td class="st">${esc(faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
-      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}</td>
+      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}${etq}</td>
     </tr>`;
 }
 

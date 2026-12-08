@@ -93,6 +93,25 @@ export function situacao(prazoIso, agoraMs, fusoHoras) {
   return 'no_prazo';
 }
 
+// Etiqueta da Amazon (DBA): a Amazon só libera a etiqueta às 16h (horário local) do dia ANTERIOR à data de envio,
+// contado em dia corrido (envio na segunda -> domingo às 16h). Informado pelo Assistente do vendedor em 16/11/2026;
+// desde 16/11/2026 também não dá mais para adiantar a coleta para uma segunda-feira.
+export const ETIQUETA_HORA = '16:00';
+
+export function liberacaoEtiqueta(prazoIso, fusoHoras, hora = ETIQUETA_HORA) {
+  const prazo = paraMs(prazoIso);
+  if (Number.isNaN(prazo)) return null;
+  const vespera = somaDias(diaLocalDe(prazo, fusoHoras), -1);
+  return new Date(Date.parse(`${vespera}T${hora}:00Z`) - fusoHoras * HORA_MS).toISOString();
+}
+
+// Só pedidos da Amazon (código MZN) com prazo: { libera, liberada } ou null.
+export function etiquetaDoPedido(pedido, agoraMs, fusoHoras) {
+  if (!String(pedido?.pedido_id ?? '').startsWith('MZN-')) return null;
+  const libera = liberacaoEtiqueta(pedido.prazo, fusoHoras);
+  return libera ? { libera, liberada: agoraMs >= Date.parse(libera) } : null;
+}
+
 export function chegouAtrasado(compraMarketplaceIso, criadoIso, horas) {
   const compra = paraMs(compraMarketplaceIso);
   const criado = paraMs(criadoIso);
