@@ -44,7 +44,9 @@ async function listarFaturados(vtex, agoraMs) {
   return [...saida.values()];
 }
 
-export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_000, teto = 300, paralelo = 4 }, deps) {
+// abrirMax: pedidos novos abertos na OMS por rodada (os mais novos primeiro). Na primeira carga são centenas: sem
+// limite, abrir todos estoura o tempo do passo e nada é gravado; o resto entra nas rodadas seguintes.
+export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_000, teto = 300, paralelo = 4, abrirMax = 120 }, deps) {
   const { vtex, d1, intelipost, cfg, aplicar, relogio = Date.now, log = console.log } = deps;
   const quando = iso(agoraMs);
   const inicioPasso = relogio();
@@ -62,11 +64,13 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     for (const o of lista) {
       if (conhecidos.has(o.orderId) || ignorados.has(o.orderId)) continue;
       if (o.affiliateId && semIntelipost.has(String(o.affiliateId))) novosIgnorados.push(o.orderId);
-      else paraAbrir.push(o.orderId);
+      else paraAbrir.push(o);
     }
+    paraAbrir.sort((a, b) => String(b.creationDate ?? '').localeCompare(String(a.creationDate ?? '')));
+    const adiados = Math.max(0, paraAbrir.length - abrirMax);
     const stats = { tentativas: 0, falhas: 0 };
     const pendentes = [];
-    for (const p of await abrir(vtex, paraAbrir, { stats, falharam: new Set(), log })) {
+    for (const p of await abrir(vtex, paraAbrir.slice(0, abrirMax).map((o) => o.orderId), { stats, falharam: new Set(), log })) {
       const nf = emissao(p);
       if (tipoFrete(p) === 'propria' || (p.affiliateId && semIntelipost.has(String(p.affiliateId)))) {
         novosIgnorados.push(p.orderId);
@@ -134,7 +138,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: 'rastreio', quando, ok: 1, registros: consultados, erro: null });
     const resumo = { acompanhados, consultados, naoEncontrados, erros429: intelipost.stats.erros429, ms };
-    log(`Rastreio: ${acompanhados} acompanhados, ${consultados} consultados, ${naoEncontrados} não encontrados, ${resumo.erros429} 429, ${Math.round(ms / 1000)} s (passo ${Math.round((relogio() - inicioPasso) / 1000)} s)`);
+    log(`Rastreio: ${acompanhados} acompanhados, ${consultados} consultados, ${naoEncontrados} não encontrados, ${resumo.erros429} 429, ${Math.round(ms / 1000)} s (passo ${Math.round((relogio() - inicioPasso) / 1000)} s)${adiados ? `, ${adiados} para abrir na próxima` : ''}`);
     return resumo;
   } catch (e) {
     try {

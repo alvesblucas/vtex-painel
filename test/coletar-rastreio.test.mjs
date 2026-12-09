@@ -211,3 +211,16 @@ test('consulta passa o número do marketplace como alternativa e o log traz a du
   assert.deepEqual(intelipost.chamadas[0], ['PGM-1-01', '000403581', ['251003823']]);
   assert.match(logs.at(-1), /, \d+ s \(passo \d+ s\)$/);
 });
+
+test('abre no máximo abrirMax pedidos novos por rodada, os mais novos primeiro; o resto na próxima', async () => {
+  const pedidos = [faturado('A-01', { nfDias: 1 }), faturado('B-01', { nfDias: 2 }), faturado('C-01', { nfDias: 3 })];
+  const { deps, vtex, db, logs } = await montar({ pedidos });
+  await rodarRastreio({ agoraMs: AGORA, abrirMax: 2 }, deps);
+  assert.match(logs.at(-1), /, 1 para abrir na próxima$/);
+  const abertos = () => vtex.chamadas.filter((c) => !c.includes('?')).map((c) => c.split('/').pop());
+  assert.deepEqual(abertos().sort(), ['A-01', 'B-01']);
+  vtex.chamadas.length = 0;
+  await rodarRastreio({ agoraMs: AGORA, abrirMax: 2 }, deps);
+  assert.deepEqual(abertos(), ['C-01']);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM rastreio').first()).n, 3);
+});
