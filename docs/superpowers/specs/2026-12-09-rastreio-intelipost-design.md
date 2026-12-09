@@ -113,7 +113,11 @@ Três usos, ditos pelo usuário (09/12):
   finalizar ou até **45 dias** da emissão da NF (é justamente o caso mais atrasado, ex. Azul parada). Depois de
   45 dias deixa de ser consultado, fica marcado "sem atualização há N dias" e é apagado aos 60 dias.
 - **Não encontrado** na Intelipost (404/"desconhecido"): guarda o pedido com situação "Não está na Intelipost" e
-  tenta de novo no máximo 1x por hora, até sair da janela. Aparece na lista com esse rótulo (pode ser pedido de
+  tenta de novo no máximo a cada 2 h e só enquanto a NF tiver até 2 dias (chamada minha 09/12, para não gastar
+  consultas); depois fica parado até sair da janela.
+- **Marketplaces sem Intelipost (chamada minha 09/12):** Amazon (`MZN`) e Raia (`RDM`) não estão na Intelipost
+  (teste de 09/12). Lista no config da instância, `rastreio.semIntelipost: ["MZN","RDM"]`: esses pedidos não são
+  consultados nem aparecem no Rastreio. Aparece na lista com esse rótulo (pode ser pedido de
   marketplace com entrega própria do marketplace — informativo, não é alerta).
 - **Situação mostrada** (a partir do macro estado `shipment_order_volume_state` do volume; com mais de um volume,
   o menos avançado):
