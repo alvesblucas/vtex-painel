@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SITUACOES, situacaoDe, envioDoPedido, semRecebedor, linhaDoEnvio, atrasado, entregueComAtraso, escolherConsultas,
+  SITUACOES, situacaoDe, envioDoPedido, semRecebedor, linhaDoEnvio, COLUNAS, atrasado, entregueComAtraso, escolherConsultas,
 } from '../coletores/rastreio-regras.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/intelipost-pedido.json', import.meta.url), 'utf8'));
@@ -147,4 +147,24 @@ test('volume com problema na entrega manda na situação mesmo com outro em trâ
 
 test('atrasado usa a original quando a atual vem vazia', () => {
   assert.equal(atrasado({ situacao: 'transito', previsao: '', previsao_original: new Date(AGORA - HORA).toISOString() }, AGORA), true);
+});
+
+test('coletado_em: todos os volumes coletados, vale a maior data; algum sem coleta dá null', () => {
+  const c = copia();
+  const v1 = c.shipment_order_volume_array[0];
+  const v2 = structuredClone(v1);
+  c.shipment_order_volume_array.push(v2);
+  v1.shipment_order_volume_state = 'IN_TRANSIT';
+  v1.shipped_date_iso = '2026-12-08T10:00:00.000-03:00';
+  v2.shipment_order_volume_state = 'IN_TRANSIT';
+  v2.shipped_date_iso = null;
+  v2.shipment_order_volume_state_history_array = [
+    { shipment_order_volume_state: 'NEW', event_date_iso: '2026-12-08T08:00:00.000-03:00' },
+    { shipment_order_volume_state: 'IN_TRANSIT', event_date_iso: '2026-12-08T11:30:00.000-03:00' },
+  ];
+  assert.equal(linhaDoEnvio(c, BASE, AGORA_ISO).coletado_em, '2026-12-08T14:30:00.000Z');
+  v2.shipment_order_volume_state = 'READY_FOR_SHIPPING';
+  v2.shipment_order_volume_state_history_array = [{ shipment_order_volume_state: 'NEW', event_date_iso: '2026-12-08T08:00:00.000-03:00' }];
+  assert.equal(linhaDoEnvio(c, BASE, AGORA_ISO).coletado_em, null);
+  assert.ok(COLUNAS.includes('coletado_em'));
 });

@@ -134,6 +134,10 @@ A aba Pedidos mostra os pedidos de marketplace ainda não faturados com o prazo 
 amanhã, no prazo, sem regra), mais o histórico por marketplace. Precisa da migração `0006`.
 Pedidos faturados continuam na lista como "Aguardando coleta" até o fim do dia do prazo (ou do faturamento, se
 faturou depois do prazo), porque a VTEX não sabe quando o marketplace coletou; há filtro por marketplace.
+Com o rastreio da Intelipost ligado (migração `0010`), o faturado cruza com a tabela `rastreio`: vira
+"Coletado às HH:MM" quando a transportadora coletou, e o que ainda aguarda coleta depois do dia do prazo fica na
+lista como "Não coletado" (alerta, entra no número da sub-aba) por até 7 dias do faturamento. Envio próprio e
+pedidos fora da Intelipost seguem a regra acima.
 
 No `config.json` do coletor:
 
