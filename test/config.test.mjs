@@ -107,3 +107,13 @@ test('estoque.host: opcional; quando dado, precisa ser https', () => {
   o.estoque = { host: 'http://loja.exemplo.com' };
   assert.throws(() => validarConfig(o), /estoque\.host/);
 });
+
+test('rastreio.semIntelipost: lista de códigos preservada; outro tipo -> erro', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: ['MZN', 'RDM'] };
+  assert.deepEqual(validarConfig(o).rastreio, { semIntelipost: ['MZN', 'RDM'] });
+  o.rastreio = { semIntelipost: 'MZN' };
+  assert.throws(() => validarConfig(o), /rastreio\.semIntelipost: deve ser lista de códigos de afiliado/);
+  delete o.rastreio;
+  assert.equal(validarConfig(o).rastreio, undefined);
+});

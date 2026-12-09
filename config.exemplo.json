@@ -10,6 +10,7 @@
     ["Instagram", "instagram|igshopping", "i"]
   ],
   "abas": ["visao", "vendas", "clientes"],
+  "rastreio": { "semIntelipost": [] },
   "despacho": { "marketplaces": { "AAA": { "diasUteis": 1 } } },
   "agenda": {
     "pedidos": { "horasMax": 3 },

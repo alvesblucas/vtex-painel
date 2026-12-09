@@ -30,6 +30,7 @@ test('situacaoDe mapeia os macro estados', () => {
   assert.equal(situacaoDe('CANCELLED'), 'cancelado');
   assert.equal(situacaoDe('XYZ'), 'transito');
   assert.equal(SITUACOES.fora, 'Não está na Intelipost');
+  assert.equal(SITUACOES.pendente, 'Ainda não consultado');
 });
 
 test('linhaDoEnvio não leva dado pessoal', () => {

@@ -12,6 +12,7 @@ export const SITUACOES = {
   entregue: 'Entregue',
   cancelado: 'Cancelado',
   fora: 'Não está na Intelipost',
+  pendente: 'Ainda não consultado',
 };
 
 const MAPA = {
@@ -90,6 +91,12 @@ export function entregueComAtraso(linha) {
   const ent = Date.parse(linha.entregue_em ?? '');
   return Number.isFinite(prev) && Number.isFinite(ent) && ent > prev;
 }
+
+// Colunas da tabela rastreio, na ordem do upsert (todas as linhas de um upsert têm de ter as mesmas colunas).
+export const COLUNAS = ['pedido_id', 'numero_mkt', 'canal', 'nf', 'nf_emissao', 'transportadora', 'metodo', 'estado',
+  'estado_rotulo', 'situacao', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'previsao_original', 'entregue_em', 'link',
+  'comprovante', 'historico', 'encontrado', 'consultado', 'finalizado', 'atualizado'];
+export const linhaCompleta = (parcial) => Object.fromEntries(COLUNAS.map((c) => [c, parcial[c] ?? null]));
 
 export const LIMITE_DIAS = 45;
 export const FORA_DIAS = 2;
