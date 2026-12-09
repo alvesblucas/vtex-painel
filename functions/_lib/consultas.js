@@ -425,11 +425,13 @@ export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, ent
   const hoje = dia(agoraMs);
   const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && dia(Date.parse(l.entregue_em)) === hoje;
   const linhas = results.filter((l) => l.situacao !== 'entregue' || entregueHoje(l));
-  const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0 };
+  // alerta = atrasado OU problema (sem contar duas vezes): é o número da sub-aba.
+  const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0, alerta: 0 };
   const pedidos = linhas.map((l) => {
     const atr = atrasado(l, agoraMs);
     if (l.situacao in contagem) contagem[l.situacao]++;
     if (atr) contagem.atrasado++;
+    if (atr || l.situacao === 'problema') contagem.alerta++;
     if (entregueHoje(l)) contagem.entregues_hoje++;
     return {
       pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: l.situacao,
