@@ -167,6 +167,16 @@ a previsão de chegada (sub-abas Comprar / Pedido feito / Voltaram ao estoque, n
 Produto com pedido feito só sai como "voltou" se a loja mostrá-lo disponível; se sumir do catálogo, o pedido fica como
 "fora do site". Importação única de um histórico anterior: `--importar <painel.json>`.
 
+### Rastreio (Intelipost)
+
+`coletores/coletar-rastreio.mjs --config <arquivo>` lê os faturados da OMS (todos os canais) e consulta cada um na
+API da Intelipost **só com GET** (`INTELIPOST_API_KEY` no ambiente; a chave da Intelipost é de acesso total, guarde-a
+só como secret). Liga pelo número do pedido da VTEX e, se não achar, pela nota fiscal. Grava situação, último evento,
+previsão, link público de rastreio e o link do comprovante, **sem dado pessoal** do cliente. Cada rodada tem orçamento
+de 30 s; o que não couber fica para a próxima. Marketplaces que não passam pela Intelipost vão em
+`"rastreio": { "semIntelipost": ["MZN"] }`. Aba **Pedidos → Rastreio**: busca por pedido ou NF, cartões e a lista
+"Aguardando coleta". Rode junto com o despacho (a cada 30 min no expediente).
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):

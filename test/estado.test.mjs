@@ -133,7 +133,7 @@ test('textoSelo: vazio no zero ou inválido, 99+ acima de 99', () => {
 });
 
 test('sub-abas: lerHash lê #aba/sub e cai na primeira quando falta ou é inválida', () => {
-  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
+  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).sub, 'pedido-feito');
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).aba, 'estoque');
   assert.equal(lerHash('#pedidos', HOJE).sub, 'site');
