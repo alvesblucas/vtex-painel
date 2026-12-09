@@ -96,6 +96,8 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     let consultados = 0;
     let naoEncontrados = 0;
     let erros = 0;
+    // Já encontrado antes e agora "desconhecido" (falha pontual da Intelipost): mantém a linha, só marca a consulta.
+    const soConsultado = [];
     async function trabalhador() {
       while (proximo < ordem.length && !intelipost.esgotado && relogio() - inicio <= orcamentoMs) {
         const id = ordem[proximo++];
@@ -104,7 +106,10 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
           const { envio } = await intelipost.consultar(id, base.nf, base.numero_mkt ? [base.numero_mkt] : []);
           consultados++;
           if (envio) gravar.set(id, linhaDoEnvio(envio, base, quando));
-          else {
+          else if (base.encontrado === 1 && base.consultado) {
+            naoEncontrados++;
+            soConsultado.push(id);
+          } else {
             naoEncontrados++;
             gravar.set(id, {
               pedido_id: id, numero_mkt: base.numero_mkt ?? null, canal: base.canal ?? null, nf: base.nf ?? null,
@@ -123,6 +128,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
 
     // 3) Grava tudo numa aplicação só, com a limpeza.
     const partes = [];
+    if (soConsultado.length) partes.push(`UPDATE rastreio SET consultado = ${sqlValor(quando)} WHERE pedido_id IN (${soConsultado.map(sqlValor).join(', ')})`);
     if (gravar.size) partes.push(upsertSql('rastreio', [...gravar.values()].map(linhaCompleta), ['pedido_id']));
     if (novosIgnorados.length) partes.push(upsertSql('rastreio_ignorados', novosIgnorados.map((id) => ({ pedido_id: id, criado: quando })), ['pedido_id']));
     partes.push(`DELETE FROM rastreio WHERE finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);

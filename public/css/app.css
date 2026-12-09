@@ -888,3 +888,5 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 .hist-rastreio { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; }
 .hist-rastreio li { margin: 3px 0; }
 .hist-rastreio .num { color: var(--muted); margin-right: 6px; }
+
+.mais-rastreio { margin: 12px 0 0; text-align: center; }

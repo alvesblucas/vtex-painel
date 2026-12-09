@@ -68,7 +68,7 @@ test('contagens: atrasado só não entregue; entregue hoje com atraso conta só 
   const db = await cenario();
   const { status, corpo } = await pedir(db, '/api/pedidos/rastreio');
   assert.equal(status, 200);
-  assert.deepEqual(corpo.contagem, { aguardando: 2, transito: 3, saiu: 1, atrasado: 1, problema: 1, entregues_hoje: 1 });
+  assert.deepEqual(corpo.contagem, { aguardando: 2, transito: 3, saiu: 1, atrasado: 1, problema: 1, entregues_hoje: 1, alerta: 2 });
   const ids = corpo.pedidos.map((p) => p.pedido_id);
   assert.ok(!ids.includes('EN-VELHO'));
   assert.ok(ids.includes('EN-HOJE'));
@@ -108,4 +108,15 @@ test('busca curta ou com curinga/aspas não devolve nada', async () => {
     assert.equal(status, 200);
     assert.deepEqual(corpo.resultados, [], q);
   }
+});
+
+test('contagem.alerta: pedido em problema e atrasado conta uma vez', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  await linha(db, 'PB-01', { situacao: 'problema', previsao: iso(agora - DIA) });
+  await linha(db, 'AT-01', { previsao: iso(agora - DIA) });
+  const { corpo } = await pedir(db, '/api/pedidos/rastreio');
+  assert.equal(corpo.contagem.atrasado, 2);
+  assert.equal(corpo.contagem.problema, 1);
+  assert.equal(corpo.contagem.alerta, 2);
 });

@@ -224,3 +224,21 @@ test('abre no máximo abrirMax pedidos novos por rodada, os mais novos primeiro;
   assert.deepEqual(abertos(), ['C-01']);
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM rastreio').first()).n, 3);
 });
+
+test('pedido já encontrado que some da Intelipost mantém os dados; só atualiza consultado', async () => {
+  const pedidos = [faturado('E-01')];
+  const mapa = { 'E-01': true };
+  const { deps, db, intelipost } = await montar({ pedidos, mapa });
+  await rodar(deps);
+  const antes = (await linhas(db))[0];
+  assert.notEqual(antes.situacao, 'fora');
+  mapa['E-01'] = null;
+  await db.prepare("UPDATE rastreio SET consultado = '2026-12-01T00:00:00.000Z', finalizado = NULL").run();
+  await rodar(deps);
+  const depois = (await linhas(db))[0];
+  assert.equal(intelipost.chamadas.length, 2);
+  assert.equal(depois.situacao, antes.situacao);
+  assert.equal(depois.transportadora, antes.transportadora);
+  assert.equal(depois.historico, antes.historico);
+  assert.equal(depois.consultado, iso(AGORA));
+});

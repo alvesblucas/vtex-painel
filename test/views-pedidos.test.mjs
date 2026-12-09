@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado, OPCOES_SITUACAO_RASTREIO, htmlListaRastreio } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -205,4 +205,29 @@ test('textoConsultado: hora se hoje, data se outro dia, aviso de sem atualizaç�
 test('linhaRastreio: aguardando coleta mostra há quantas horas úteis', () => {
   const r = { pedido_id: 'A-01', canal: 'Site', transportadora: 'Azul Cargo', nf: '1', situacao: 'aguardando', rotulo: 'Aguardando coleta', ultimo_evento: null, previsao: null, atrasado: false, horas_uteis: 5.5 };
   assert.ok(linhaRastreio(r, -3).includes('faturado há 5,5h úteis'));
+});
+
+test('resultado "fora": canal com & escapado uma vez só', () => {
+  const h = htmlResultadoRastreio({ pedido_id: 'X-01', canal: 'A & B', transportadora: null, nf: '1', situacao: 'fora', rotulo: 'Não está na Intelipost' }, -3);
+  assert.ok(h.includes('A &amp; B'));
+  assert.ok(!h.includes('&amp;amp;'));
+});
+
+test('itensSubPedidos: Rastreio usa alerta (atrasado ou problema sem contar 2x)', () => {
+  const r = itensSubPedidos(null, null, { atrasado: 1, problema: 1, alerta: 1 }).find((i) => i.id === 'rastreio');
+  assert.equal(r.n, 1);
+});
+
+test('filtro de situação tem "Ainda não consultado"', () => {
+  assert.ok(OPCOES_SITUACAO_RASTREIO.some(([v, t]) => v === 'pendente' && t === 'Ainda não consultado'));
+});
+
+test('htmlListaRastreio mostra até o limite e oferece mostrar mais', () => {
+  const r = (i) => ({ pedido_id: `P-${i}`, canal: 'Site', transportadora: 'Jadlog', nf: '1', situacao: 'transito', rotulo: 'Em trânsito', ultimo_evento: null, previsao: null, atrasado: false });
+  const pedidos = Array.from({ length: 5 }, (_, i) => r(i));
+  const h = htmlListaRastreio(pedidos, -3, 3);
+  assert.equal((h.match(/<tr>/g) ?? []).length - 1, 3);
+  assert.match(h, /data-mais-rastreio/);
+  assert.match(h, /Mostrar mais \(2 restantes\)/);
+  assert.ok(!htmlListaRastreio(pedidos, -3, 10).includes('data-mais-rastreio'));
 });

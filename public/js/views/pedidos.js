@@ -148,7 +148,7 @@ function pintarSite(el, d, fuso) {
 export function itensSubPedidos(contagemSite, contagemDespacho, contagemRastreio = null) {
   const nSite = contagemSite ? (contagemSite.travado ?? 0) + (contagemSite.sem_rastreio ?? 0) + (contagemSite.duplicado ?? 0) : undefined;
   const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) : undefined;
-  const nRas = contagemRastreio ? (contagemRastreio.atrasado ?? 0) + (contagemRastreio.problema ?? 0) : undefined;
+  const nRas = contagemRastreio ? (contagemRastreio.alerta ?? (contagemRastreio.atrasado ?? 0) + (contagemRastreio.problema ?? 0)) : undefined;
   return [
     { id: 'site', rotulo: 'Site', n: nSite, alerta: nSite > 0 },
     { id: 'marketplaces', rotulo: 'Marketplaces', n: nMkt, alerta: nMkt > 0 },
@@ -342,8 +342,7 @@ export async function render(el, ctx) {
         dados = d;
         pintarFileira(b('ras-cartoes'), itensCartoesRastreio(d.contagem ?? {}, Boolean(d.atualizado)), 'c6');
         b('ras-atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
-        const sit = [['aguardando', 'Aguardando coleta'], ['transito', 'Em trânsito'], ['saiu', 'Saiu para entrega'], ['atrasado', 'Atrasados'], ['problema', 'Problema na entrega'], ['entregue', 'Entregues hoje'], ['fora', 'Não está na Intelipost']];
-        selSit.innerHTML = `<option value="">Todas</option>${sit.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}`;
+        selSit.innerHTML = `<option value="">Todas</option>${OPCOES_SITUACAO_RASTREIO.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}`;
         const nomes = [...new Set((d.pedidos ?? []).map((p) => p.transportadora).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
         selTransp.innerHTML = `<option value="">Todas</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
         repintar();
@@ -483,21 +482,36 @@ export function linhaRastreio(r, fuso) {
     </tr>`;
 }
 
-function pintarListaRastreio(el, pedidos, fuso, atualizado) {
+export const OPCOES_SITUACAO_RASTREIO = [['aguardando', 'Aguardando coleta'], ['pendente', 'Ainda não consultado'], ['transito', 'Em trânsito'],
+  ['saiu', 'Saiu para entrega'], ['atrasado', 'Atrasados'], ['problema', 'Problema na entrega'], ['entregue', 'Entregues hoje'],
+  ['fora', 'Não está na Intelipost']];
+
+const LOTE_RASTREIO = 100;
+
+// Tabela com os primeiros `limite` pedidos e um botão para mostrar mais (a lista pode passar de mil linhas).
+export function htmlListaRastreio(pedidos, fuso, limite = LOTE_RASTREIO) {
+  const resto = pedidos.length - limite;
+  const mais = resto > 0
+    ? `<p class="mais-rastreio"><button type="button" class="btn-copiar" data-mais-rastreio>Mostrar mais (${resto} restantes)</button></p>` : '';
+  return `<div class="tabela-wrap"><table class="tabela-despacho tabela-rastreio">
+    <thead><tr>${CABECALHO_RASTREIO.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
+    <tbody>${pedidos.slice(0, limite).map((r) => linhaRastreio(r, fuso)).join('')}</tbody></table></div>${mais}`;
+}
+
+function pintarListaRastreio(el, pedidos, fuso, atualizado, limite = LOTE_RASTREIO) {
   if (!pedidos.length) {
     semDados(el, atualizado ? 'Nenhum pedido nesta situação.' : 'Coleta do rastreio ainda não concluída.');
     return;
   }
-  el.innerHTML = `<div class="tabela-wrap"><table class="tabela-despacho tabela-rastreio">
-    <thead><tr>${CABECALHO_RASTREIO.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
-    <tbody>${pedidos.map((r) => linhaRastreio(r, fuso)).join('')}</tbody></table></div>`;
+  el.innerHTML = htmlListaRastreio(pedidos, fuso, limite);
+  el.querySelector('[data-mais-rastreio]')?.addEventListener('click', () => pintarListaRastreio(el, pedidos, fuso, atualizado, limite + LOTE_RASTREIO));
 }
 
 // Resultado da busca do atendimento: situação, último evento, previsão, link para o cliente e histórico.
 export function htmlResultadoRastreio(r, fuso) {
   const partes = [r.canal, r.transportadora, r.nf ? `NF ${r.nf}` : null].filter(Boolean).map(esc).join(' · ');
   if (r.situacao === 'fora') {
-    return `<article class="resultado-rastreio"><h3>Pedido ${esc(r.pedido_id)}</h3><p class="muted">${esc(partes)}</p>
+    return `<article class="resultado-rastreio"><h3>Pedido ${esc(r.pedido_id)}</h3><p class="muted">${partes}</p>
       <p>${pill('fora', r.rotulo)} Esse pedido não está na Intelipost (entrega do marketplace ou ainda não enviado). Confira no portal do marketplace.</p></article>`;
   }
   const evento = r.ultimo_evento ? `${esc(r.ultimo_evento)} <span class="muted">(${esc(quando(r.ultimo_evento_em, fuso))})</span>` : '<span class="muted">sem eventos ainda</span>';
