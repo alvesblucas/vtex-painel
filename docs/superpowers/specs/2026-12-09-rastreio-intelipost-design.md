@@ -59,7 +59,14 @@ Três usos, ditos pelo usuário (09/12):
 - **A API não tem listagem em lote** (doc oficial, docs.intelipost.com.br/docs/tms-embarcador, lida 09/12): só
   consulta por chave (pedido, NF, chave da NF, tracking code, sales_order_number). Então o painel parte da lista de
   faturados da VTEX e consulta um a um.
-- **Ligação VTEX → Intelipost pela NF.** Teste de 09/12: o pedido do exemplo (`251003823`) é achado por
+- **Ligação VTEX → Intelipost CONFIRMADA em 09/12 (testes só GET):** o `order_number` da Intelipost é o **próprio
+  orderId da VTEX** (site `1640020979491-01`; `VNC-1682227444394-01` Correios; `PVL-1682190785653-01` Azul Cargo,
+  faturado 09/12). Busca pela NF também acha (`/shipment_order/invoice/000403581` e `/403581`, NF atual série 050 na
+  faixa 403xxx). Amazon (`MZN-…`) e Raia (`RDM-…`) **não estão** na Intelipost (entrega do marketplace). Um
+  Pague Menos recente (`PGM-…`) não foi achado pelo orderId (o exemplo antigo de PGM tem `order_number` =
+  número do marketplace). **Regra:** consultar `GET /shipment_order/{orderId}`; se "desconhecido", tentar
+  `GET /shipment_order/invoice/{invoiceNumber da OMS}`; se também não, "Não está na Intelipost".
+- (Texto original, substituído pela linha acima) **Ligação VTEX → Intelipost pela NF.** Teste de 09/12: o pedido do exemplo (`251003823`) é achado por
   `/shipment_order/{n}` e por `/shipment_order/invoice/341143`; pedidos do site procurados pelo id da VTEX
   (`1682081041957-01`, sem e com `-01`, e por `sales_order_number`) **não foram achados** — mas eram possivelmente
   não faturados. A NF vem de `packageAttachment.packages[].invoiceNumber` na OMS. **Primeira tarefa do plano:
