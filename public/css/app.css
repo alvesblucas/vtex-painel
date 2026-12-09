@@ -306,6 +306,12 @@ input[type="date"].input { color-scheme: dark; font-family: var(--mono); font-si
   .grade.cartoes:has(> .c5) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .c5 { grid-column: span 1; }
 }
+/* cartões em fileira de 6 (rastreio): uma linha no desktop, 3 por linha no meio, 2 no celular */
+.c6 { grid-column: span 4; }
+@media (min-width: 1001px) {
+  .grade.cartoes:has(> .c6) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .c6 { grid-column: span 1; }
+}
 .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s6 { grid-column: span 6; } .s8 { grid-column: span 8; } .s12 { grid-column: span 12; }
 /* bloco: fundo sólido, borda de 1 px e raio de 14 px (KPIs, seções de gráfico e tabelas) */
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-bloco); padding: 18px 20px; min-width: 0; position: relative; }
@@ -580,7 +586,7 @@ button.barra-linha:hover .pilha { filter: brightness(1.15); }
   .cartoes .s4 { grid-column: span 6; }
 }
 @media (max-width: 600px) {
-  .cartoes .s3, .cartoes .s4, .cartoes .c5 { grid-column: span 6; }
+  .cartoes .s3, .cartoes .s4, .cartoes .c5, .cartoes .c6 { grid-column: span 6; }
   .grade.cartoes { gap: 10px; }
   .cartoes .card { padding: 12px 12px 10px; min-height: 134px; } /* rótulo em até duas linhas + pé em até duas (pílula + sub) */
   .cartoes .cartao-valor { font-size: 22px; line-height: 28px; letter-spacing: -.03em; margin: 8px 0 6px; }
@@ -866,3 +872,19 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
   .ferramentas-estoque .campo-busca { flex-basis: 100%; max-width: none; }
   .ferramentas-estoque .filtro-select { flex: 1 1 140px; }
 }
+
+/* ---------- rastreio da Intelipost: busca do atendimento e resultado ---------- */
+.busca-rastreio { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.busca-rastreio input { flex: 1 1 260px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+.busca-rastreio input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.busca-rastreio button, .btn-copiar { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: transparent;
+  color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.busca-rastreio button:hover, .btn-copiar:hover { border-color: var(--text-2); }
+.resultado-rastreio { border-top: 1px solid var(--rule); padding: 12px 0 4px; font-size: 13.5px; }
+.resultado-rastreio h3 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.resultado-rastreio p { margin: 6px 0; overflow-wrap: anywhere; }
+.resultado-rastreio .btn-copiar { height: 30px; font-size: 12.5px; margin-right: 8px; }
+.hist-rastreio { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; }
+.hist-rastreio li { margin: 3px 0; }
+.hist-rastreio .num { color: var(--muted); margin-right: 6px; }

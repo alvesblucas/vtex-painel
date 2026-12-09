@@ -5,7 +5,7 @@ import { criarD1Falso } from './d1-falso.mjs';
 const TABELAS = ['mcp_uso', 'pedidos', 'itens', 'estoque_dia', 'estoque_lista', 'saude_dia', 'automacoes',
   'pedidos_alerta', 'avaliacoes', 'avaliacao_envio', 'outlet', 'coletas', 'perfis', 'usuarios', 'auditoria', 'opcoes',
   'despacho_aberto', 'despacho_historico', 'site_casos', 'site_resolvidos', 'site_resumo', 'site_conferidos',
-  'estoque_zerados', 'estoque_top', 'estoque_voltaram', 'compras_pedidos'];
+  'estoque_zerados', 'estoque_top', 'estoque_voltaram', 'compras_pedidos', 'rastreio'];
 
 test('cria todas as tabelas', async () => {
   const db = await criarD1Falso();
@@ -92,4 +92,11 @@ test('0004: carga inicial das opções = sqlAtualizarOpcoes do histórico inteir
   assert.deepEqual(migrado.filter((r) => r.lista === 'origem').map((r) => [r.valor, r.ultimo_dia]),
     [['Canal 2', '2026-02-03'], ['Google', '2025-06-01']]);
   assert.deepEqual(migrado.filter((r) => r.lista === 'marca').map((r) => r.valor), ['M1', 'M2']);
+});
+
+test('rastreio tem índices de busca', async () => {
+  const db = await criarD1Falso();
+  const { results } = await db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='rastreio'").all();
+  const nomes = results.map((r) => r.name);
+  for (const i of ['rastreio_nf', 'rastreio_numero_mkt', 'rastreio_situacao']) assert.ok(nomes.includes(i), `falta ${i}`);
 });

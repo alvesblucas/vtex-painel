@@ -114,6 +114,11 @@ export function validarConfig(obj) {
     erros.push('estoque.host: endereço da loja com https:// (ex.: https://www.minhaloja.com.br)');
   }
 
+  if (o.rastreio !== undefined && (!ehObjeto(o.rastreio) || (o.rastreio.semIntelipost !== undefined
+    && (!Array.isArray(o.rastreio.semIntelipost) || !o.rastreio.semIntelipost.every((x) => typeof x === 'string'))))) {
+    erros.push('rastreio.semIntelipost: deve ser lista de códigos de afiliado');
+  }
+
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
   const config = {
@@ -135,6 +140,7 @@ export function validarConfig(obj) {
   if (o.agenda !== undefined) config.agenda = structuredClone(o.agenda);
   if (o.dominioPermitido !== undefined) config.dominioPermitido = o.dominioPermitido;
   if (o.estoque !== undefined) config.estoque = { host: o.estoque.host.replace(/\/$/, '') };
+  if (o.rastreio !== undefined) config.rastreio = { semIntelipost: [...(o.rastreio.semIntelipost ?? [])] };
   return config;
 }
 

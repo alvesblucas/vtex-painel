@@ -27,7 +27,7 @@ export const CMPS = { anterior: 'Período anterior', ano: 'Ano anterior', nenhum
 export const CMP_PADRAO = 'anterior';
 
 // Sub-abas por aba; a primeira é a padrão (não aparece no hash).
-export const SUBS = { pedidos: ['site', 'marketplaces', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
+export const SUBS = { pedidos: ['site', 'marketplaces', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
 
 // Mesma ordem de functions/_lib/filtros.js (o teste confere).
 export const LISTAS = ['origem', 'categoria', 'marca', 'pagamento', 'uf', 'cidade', 'entrega'];

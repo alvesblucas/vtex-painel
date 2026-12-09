@@ -414,3 +414,58 @@ export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque 
     contagem: { comprar: comprar.length, pedido_feito: listaPedidos.length, voltaram: voltaram7 },
   };
 }
+
+// Rastreio da Intelipost: cartões e lista (sem histórico) e a busca do atendimento por pedido/NF.
+const CAMPOS_LISTA_RASTREIO = 'pedido_id, canal, transportadora, nf, nf_emissao, situacao, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado';
+const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito', 'fora', 'entregue'];
+
+export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso, horasUteis }) {
+  const { results } = await db.prepare(`SELECT ${CAMPOS_LISTA_RASTREIO} FROM rastreio WHERE situacao != 'cancelado'`).all();
+  const dia = (ms) => new Date(ms + fuso * HORA_MS).toISOString().slice(0, 10);
+  const hoje = dia(agoraMs);
+  const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && dia(Date.parse(l.entregue_em)) === hoje;
+  const linhas = results.filter((l) => l.situacao !== 'entregue' || entregueHoje(l));
+  const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0 };
+  const pedidos = linhas.map((l) => {
+    const atr = atrasado(l, agoraMs);
+    if (l.situacao in contagem) contagem[l.situacao]++;
+    if (atr) contagem.atrasado++;
+    if (entregueHoje(l)) contagem.entregues_hoje++;
+    return {
+      pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: l.situacao,
+      rotulo: rotulos[l.situacao] ?? l.situacao, ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em,
+      previsao: l.previsao ?? l.previsao_original, atrasado: atr, entregue_com_atraso: entregueComAtraso(l),
+      nf_emissao: l.nf_emissao, consultado: l.consultado,
+      horas_uteis: l.situacao === 'aguardando' && l.nf_emissao && horasUteis
+        ? Math.round(horasUteis(Date.parse(l.nf_emissao), agoraMs) * 10) / 10 : null,
+    };
+  });
+  const pos = (s) => (ORDEM_RASTREIO.includes(s) ? ORDEM_RASTREIO.indexOf(s) : ORDEM_RASTREIO.length);
+  pedidos.sort((a, b) => pos(a.situacao) - pos(b.situacao)
+    || (a.situacao === 'aguardando' ? String(a.nf_emissao).localeCompare(String(b.nf_emissao)) : String(b.ultimo_evento_em ?? '').localeCompare(String(a.ultimo_evento_em ?? '')))
+    || a.pedido_id.localeCompare(b.pedido_id));
+  return { contagem, pedidos };
+}
+
+
+export async function rastreioBusca(db, texto, agoraMs, { rotulos, atrasado, entregueComAtraso }) {
+  const q = String(texto ?? '').trim();
+  if (q.replace(/[%_\s]/g, '').length < 4) return [];
+  const semZeros = q.replace(/^0+/, '');
+  const like = escaparLike(q);
+  const { results } = await db
+    .prepare(
+      `SELECT * FROM rastreio
+       WHERE pedido_id LIKE ? ESCAPE '\\' OR numero_mkt LIKE ? ESCAPE '\\' OR (? != '' AND ltrim(nf, '0') = ?)
+       ORDER BY nf_emissao DESC LIMIT 10`,
+    )
+    .bind(`${like}%`, `%${like}%`, semZeros, semZeros)
+    .all();
+  return results.map((l) => ({
+    pedido_id: l.pedido_id, numero_mkt: l.numero_mkt, canal: l.canal, transportadora: l.transportadora, metodo: l.metodo, nf: l.nf,
+    situacao: l.situacao, rotulo: rotulos[l.situacao] ?? l.situacao, estado_rotulo: l.estado_rotulo,
+    ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em, previsao: l.previsao ?? l.previsao_original,
+    atrasado: atrasado(l, agoraMs), entregue_com_atraso: entregueComAtraso(l), entregue_em: l.entregue_em,
+    link: l.link, comprovante: l.comprovante, historico: JSON.parse(l.historico || '[]'), nf_emissao: l.nf_emissao, consultado: l.consultado,
+  }));
+}

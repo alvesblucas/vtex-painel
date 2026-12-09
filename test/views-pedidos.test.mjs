@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -132,7 +132,7 @@ test('itemDuplicado: um link por pedido, diferença em horas e botão', () => {
 
 test('textoAzul, mensagemVaziaSite e itensCartoesSite', () => {
   assert.equal(textoAzul(0), '');
-  assert.equal(textoAzul(4), 'Azul Cargo: 4 faturado(s) sem rastreio (problema conhecido da integração)');
+  assert.equal(textoAzul(4), 'Azul Cargo: 4 faturado(s) sem rastreio na VTEX — o rastreio deles está na sub-aba Rastreio');
   assert.equal(mensagemVaziaSite(null), 'Coleta dos pedidos do site ainda não concluída.');
   assert.equal(mensagemVaziaSite('2026-12-08T15:00:00Z'), 'Nenhum pedido do site travado, sem rastreio ou duplicado.');
   const sem = itensCartoesSite({ travado: 2, sem_rastreio: 1, duplicado: 0 }, false);
@@ -147,14 +147,62 @@ test('itemDuplicado com conferido herdado: Desfazer usa a chave do grupo conferi
 });
 
 test('itensSubPedidos: Site = não conferidos, Marketplaces = atrasados + vencem hoje, Histórico sem número', () => {
-  const itens = itensSubPedidos({ travado: 1, sem_rastreio: 2, duplicado: 1 }, { atrasado: 3, hoje: 2, amanha: 9 });
+  const itens = itensSubPedidos({ travado: 1, sem_rastreio: 2, duplicado: 1 }, { atrasado: 3, hoje: 2, amanha: 9 }, { atrasado: 2, problema: 1, transito: 40 });
   assert.deepEqual(itens, [
     { id: 'site', rotulo: 'Site', n: 4, alerta: true },
     { id: 'marketplaces', rotulo: 'Marketplaces', n: 5, alerta: true },
+    { id: 'rastreio', rotulo: 'Rastreio', n: 3, alerta: true },
     { id: 'historico', rotulo: 'Histórico dos marketplaces' },
   ]);
+  assert.equal(itensSubPedidos(null, null, null)[2].n, undefined);
   const vazio = itensSubPedidos(null, null);
   assert.equal(vazio[0].n, undefined);
   assert.equal(vazio[1].n, undefined);
   assert.equal(itensSubPedidos({ travado: 0, sem_rastreio: 0, duplicado: 0 }, { atrasado: 0, hoje: 0 })[0].alerta, false);
+});
+
+test('itensCartoesRastreio: rótulos e traço sem coleta', () => {
+  const c = { aguardando: 2, transito: 30, saiu: 4, atrasado: 1, problema: 0, entregues_hoje: 9 };
+  assert.deepEqual(itensCartoesRastreio(c, true).map((x) => [x.rotulo, x.valor]), [
+    ['Aguardando coleta', '2'], ['Em trânsito', '30'], ['Saiu para entrega', '4'], ['Atrasados', '1'], ['Problema na entrega', '0'], ['Entregues hoje', '9'],
+  ]);
+  assert.ok(itensCartoesRastreio(c, false).every((x) => x.valor === '—'));
+  assert.deepEqual(CABECALHO_RASTREIO, ['Pedido', 'Canal', 'Transportadora', 'NF', 'Situação', 'Último evento', 'Previsão']);
+});
+
+test('htmlResultadoRastreio: escapa, mostra prazo, link de copiar e casos sem Intelipost', () => {
+  const base = {
+    pedido_id: 'PVL-1-01', canal: 'Panvel', transportadora: 'Azul Cargo', metodo: 'Azul Cargo Standard', nf: '000403581',
+    situacao: 'transito', rotulo: 'Em trânsito', ultimo_evento: 'Campinas <script>x</script>', ultimo_evento_em: em(-60),
+    previsao: em(60 * 24), atrasado: false, entregue_com_atraso: false, entregue_em: null,
+    link: 'https://status.ondeestameupedido.com/tracking/abc', comprovante: null,
+    historico: [{ em: em(-60), estado: 'Em trânsito', mensagem: 'Campinas' }], consultado: em(-10),
+  };
+  const h = htmlResultadoRastreio(base, -3);
+  assert.ok(!h.includes('<script>'));
+  assert.ok(h.includes('&lt;script&gt;'));
+  assert.ok(h.includes('no prazo'));
+  assert.match(h, /data-copiar="https:\/\/status\.ondeestameupedido\.com\/tracking\/abc"/);
+  assert.ok(h.includes('Copiar link de rastreio'));
+  assert.ok(h.includes('Histórico (1 evento)'));
+  assert.ok(htmlResultadoRastreio({ ...base, atrasado: true }, -3).includes('atrasado'));
+  const ent = htmlResultadoRastreio({ ...base, situacao: 'entregue', rotulo: 'Entregue', entregue_em: em(-30), entregue_com_atraso: true, comprovante: 'https://s3-storage.intelipost.com.br/x.png' }, -3);
+  assert.ok(ent.includes('entregue com atraso'));
+  assert.ok(ent.includes('Comprovante de entrega'));
+  assert.ok(!htmlResultadoRastreio({ ...base, link: null }, -3).includes('data-copiar'));
+  const fora = htmlResultadoRastreio({ ...base, situacao: 'fora', rotulo: 'Não está na Intelipost', transportadora: null, link: null, historico: [] }, -3);
+  assert.ok(fora.includes('Não está na Intelipost'));
+  assert.ok(!fora.includes('data-copiar'));
+});
+
+test('textoConsultado: hora se hoje, data se outro dia, aviso de sem atualização', () => {
+  assert.equal(textoConsultado(em(-10), AGORA, -3), 'consultado às 11:50');
+  assert.equal(textoConsultado(em(-60 * 26), AGORA, -3), 'consultado em 06/12 às 10:00');
+  assert.equal(textoConsultado(em(-60 * 24 * 3), AGORA, -3, true), 'sem atualização há 3 dias');
+  assert.equal(textoConsultado(null, AGORA, -3), 'ainda não consultado');
+});
+
+test('linhaRastreio: aguardando coleta mostra há quantas horas úteis', () => {
+  const r = { pedido_id: 'A-01', canal: 'Site', transportadora: 'Azul Cargo', nf: '1', situacao: 'aguardando', rotulo: 'Aguardando coleta', ultimo_evento: null, previsao: null, atrasado: false, horas_uteis: 5.5 };
+  assert.ok(linhaRastreio(r, -3).includes('faturado há 5,5h úteis'));
 });

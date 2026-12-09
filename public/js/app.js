@@ -17,7 +17,7 @@ const SUBTITULOS = {
   vendas: 'Faturamento, origens, marcas e produtos',
   clientes: 'Novos × recorrentes',
   estoque: 'Mais vendidos sem estoque no site e o que já foi pedido ao fornecedor',
-  pedidos: 'Pedidos do site travados ou duplicados e o prazo dos marketplaces',
+  pedidos: 'Pedidos do site travados ou duplicados, o prazo dos marketplaces e o rastreio das entregas',
   usuarios: 'Pessoas, perfis e histórico de mudanças',
 };
 

@@ -43,7 +43,7 @@ async function listar(vtex, { dias, agoraMs, canal, status }) {
 }
 
 // Abre o detalhe de cada pedido; falha por pedido não derruba a coleta (só o número e um motivo curto no log).
-async function abrir(vtex, ids, { stats, falharam, log }) {
+export async function abrir(vtex, ids, { stats, falharam, log }) {
   const abertos = [];
   let proximo = 0;
   async function trabalhador() {
@@ -165,7 +165,7 @@ export function lerArgs(argv) {
   return { config: argv[1] };
 }
 
-function pastaTemporaria() {
+export function pastaTemporaria() {
   const t = tmpdir();
   if (!/[\s"&|<>^%]/.test(t)) return t;
   const local = resolve('.tmp');
