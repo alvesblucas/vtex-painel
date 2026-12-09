@@ -456,8 +456,22 @@ function pilulasRastreio(r) {
   return `${pill(PILULA_RASTREIO[r.situacao] ?? 'fora', r.rotulo)}${atraso}`;
 }
 
+// Quando o pedido foi consultado na Intelipost: hora se hoje, data se outro dia; parado há 1 dia ou mais (e ainda não
+// entregue) vira aviso de "sem atualização".
+export function textoConsultado(consultadoIso, agoraMs, fuso, emAndamento = false) {
+  const ms = Date.parse(consultadoIso ?? '');
+  if (Number.isNaN(ms)) return 'ainda não consultado';
+  const dias = Math.floor((agoraMs - ms) / 86400000);
+  if (emAndamento && dias >= 1) return `sem atualização há ${dias} dia${dias === 1 ? '' : 's'}`;
+  const [data, hora] = quando(consultadoIso, fuso).split(' ');
+  const dia = (x) => new Date(x + fuso * 3600000).toISOString().slice(0, 10);
+  return dia(ms) === dia(agoraMs) ? `consultado às ${hora}` : `consultado em ${data} às ${hora}`;
+}
+
 export function linhaRastreio(r, fuso) {
-  const evento = r.ultimo_evento ? `${r.ultimo_evento} (${quando(r.ultimo_evento_em, fuso)})` : '—';
+  const evento = r.situacao === 'aguardando' && r.horas_uteis != null
+    ? `faturado há ${num1(r.horas_uteis)}h úteis`
+    : r.ultimo_evento ? `${r.ultimo_evento} (${quando(r.ultimo_evento_em, fuso)})` : '—';
   return `<tr>
       <td class="num">${esc(r.pedido_id)}</td>
       <td>${esc(r.canal ?? '')}</td>
@@ -501,7 +515,7 @@ export function htmlResultadoRastreio(r, fuso) {
     <p class="muted">${partes}${r.metodo ? ` · ${esc(r.metodo)}` : ''}</p>
     <p>${pilulasRastreio(r)} ${evento}</p>
     <p>${prev}${comprovante}</p>
-    <p>${copiar} <span class="muted">consultado às ${esc(quando(r.consultado, fuso).slice(-5))}</span></p>
+    <p>${copiar} <span class="muted">${esc(textoConsultado(r.consultado, Date.now(), fuso, !['entregue', 'cancelado'].includes(r.situacao)))}</span></p>
     ${historico}
   </article>`;
 }

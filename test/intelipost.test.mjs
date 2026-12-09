@@ -96,3 +96,23 @@ test('ids com caractere especial vão codificados', async () => {
   const c = criarIntelipost({ apiKey: CHAVE, fetch: f });
   assert.equal((await c.consultar('A/B', '')).via, 'pedido');
 });
+
+test('NF que acha envio de outro pedido não serve; número do marketplace serve', async () => {
+  const f = fetchFalso({
+    '/shipment_order/P-01': [resposta(200, DESCONHECIDO), resposta(200, DESCONHECIDO)],
+    '/shipment_order/invoice/77': [resposta(200, { status: 'OK', content: [{ order_number: 'OUTRO-01' }] }), resposta(200, { status: 'OK', content: [{ order_number: '251003823' }] })],
+  });
+  const c = criarIntelipost({ apiKey: CHAVE, fetch: f });
+  assert.deepEqual(await c.consultar('P-01', '77', ['999']), { envio: null, via: null });
+  assert.deepEqual(await c.consultar('P-01', '77', ['251003823']), { envio: { order_number: '251003823' }, via: 'nf' });
+});
+
+test('cada GET tem tempo limite; 429 pedindo espera longa esgota sem esperar', async () => {
+  const esperas = [];
+  const f = fetchFalso({ '/shipment_order/P-01': [resposta(429, {}, { 'ratelimit-reset': '60' })] });
+  const c = criarIntelipost({ apiKey: CHAVE, fetch: f, esperar: async (ms) => { esperas.push(ms); } });
+  await assert.rejects(c.consultar('P-01', ''), /limite da Intelipost/);
+  assert.deepEqual(esperas, []);
+  assert.equal(c.esgotado, true);
+  assert.ok(f.chamadas[0].opcoes.signal instanceof AbortSignal);
+});

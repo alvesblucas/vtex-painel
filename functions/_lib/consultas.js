@@ -419,7 +419,7 @@ export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque 
 const CAMPOS_LISTA_RASTREIO = 'pedido_id, canal, transportadora, nf, nf_emissao, situacao, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado';
 const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito', 'fora', 'entregue'];
 
-export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso }) {
+export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso, horasUteis }) {
   const { results } = await db.prepare(`SELECT ${CAMPOS_LISTA_RASTREIO} FROM rastreio WHERE situacao != 'cancelado'`).all();
   const dia = (ms) => new Date(ms + fuso * HORA_MS).toISOString().slice(0, 10);
   const hoje = dia(agoraMs);
@@ -436,6 +436,8 @@ export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, ent
       rotulo: rotulos[l.situacao] ?? l.situacao, ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em,
       previsao: l.previsao ?? l.previsao_original, atrasado: atr, entregue_com_atraso: entregueComAtraso(l),
       nf_emissao: l.nf_emissao, consultado: l.consultado,
+      horas_uteis: l.situacao === 'aguardando' && l.nf_emissao && horasUteis
+        ? Math.round(horasUteis(Date.parse(l.nf_emissao), agoraMs) * 10) / 10 : null,
     };
   });
   const pos = (s) => (ORDEM_RASTREIO.includes(s) ? ORDEM_RASTREIO.indexOf(s) : ORDEM_RASTREIO.length);

@@ -52,10 +52,10 @@ function intelipostFalsa(mapa, { esgotaDepois = Infinity } = {}) {
   return {
     chamadas, stats,
     get esgotado() { return esgotado; },
-    async consultar(orderId, nf) {
+    async consultar(orderId, nf, outros) {
       if (esgotado) throw new Error('limite da Intelipost');
       if (chamadas.length >= esgotaDepois) { esgotado = true; stats.erros429 = 3; throw new Error('limite da Intelipost'); }
-      chamadas.push([orderId, nf]);
+      chamadas.push(outros === undefined ? [orderId, nf] : [orderId, nf, outros]);
       stats.consultas++;
       const v = mapa[orderId];
       if (v === 'erro') throw new Error(`GET /shipment_order/${orderId} -> 500 ${CHAVE}`);
@@ -153,7 +153,7 @@ test('429 esgotado: grava as consultadas e a coleta termina ok', async () => {
   assert.equal(r.erros429, 3);
   assert.equal((await linhas(db)).filter((x) => x.situacao === 'entregue').length, 2);
   assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='rastreio'").first()).ok, 1);
-  assert.match(logs.at(-1), /^Rastreio: 3 acompanhados, 2 consultados, 0 não encontrados, 3 429, \d+ s$/);
+  assert.match(logs.at(-1), /^Rastreio: 3 acompanhados, 2 consultados, 0 não encontrados, 3 429, \d+ s \(passo \d+ s\)$/);
 });
 
 test('erro em um pedido não derruba a coleta e não vaza a chave nem dado pessoal', async () => {
@@ -186,4 +186,28 @@ test('falha geral registra coleta com erro limpo e relança', async () => {
   const c = await db.prepare("SELECT ok, erro FROM coletas WHERE fonte='rastreio'").first();
   assert.equal(c.ok, 0);
   assert.ok(!c.erro.includes(CHAVE));
+});
+
+test('NF fora da janela, pedido sem NF e não encontrado vencido não são reabertos na OMS', async () => {
+  const semNf = faturado('SN-01');
+  semNf.packageAttachment.packages[0].issuanceDate = null;
+  const pedidos = [faturado('V-01', { nfDias: 16 }), semNf];
+  const { deps, vtex } = await montar({ pedidos });
+  await rodar(deps);
+  vtex.chamadas.length = 0;
+  await rodar(deps);
+  assert.ok(!vtex.chamadas.some((c) => c.endsWith('/V-01') || c.endsWith('/SN-01')), vtex.chamadas.join(' '));
+  const db = await criarD1Falso();
+  await db.prepare("INSERT INTO rastreio (pedido_id, nf_emissao, situacao, encontrado, atualizado) VALUES ('F-16', ?, 'fora', 0, ?)").bind(iso(AGORA - 16 * DIA), iso(AGORA)).run();
+  const m = await montar({ db, pedidos: [faturado('F-16', { nfDias: 16 })] });
+  await rodar(m.deps);
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM rastreio_ignorados WHERE pedido_id = 'F-16'").first()).n, 1);
+});
+
+test('consulta passa o número do marketplace como alternativa e o log traz a duração total', async () => {
+  const pedidos = [faturado('PGM-1-01', { afiliado: 'PGM', mkt: '251003823', salesChannel: '2' })];
+  const { deps, intelipost, logs } = await montar({ pedidos, mapa: { 'PGM-1-01': true } });
+  await rodar(deps);
+  assert.deepEqual(intelipost.chamadas[0], ['PGM-1-01', '000403581', ['251003823']]);
+  assert.match(logs.at(-1), /, \d+ s \(passo \d+ s\)$/);
 });

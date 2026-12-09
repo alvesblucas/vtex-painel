@@ -4,8 +4,10 @@ import { rastreioResumo, rastreioBusca, dadosAte, fusoHoras } from '../../_lib/c
 import { exigirAba } from '../../_lib/permissoes.js';
 import { json } from '../../_lib/resposta.js';
 import { SITUACOES, atrasado, entregueComAtraso } from '../../../coletores/rastreio-regras.mjs';
+import { horasUteis } from '../../../coletores/travados-regras.mjs';
 
-const REGRAS = { rotulos: SITUACOES, atrasado, entregueComAtraso };
+// Horas úteis sem feriados (a Function não consulta a BrasilAPI): feriado conta como dia útil.
+const REGRAS = { rotulos: SITUACOES, atrasado, entregueComAtraso, horasUteis };
 
 export async function onRequestGet(context) {
   exigirAba(context, 'pedidos');

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SITUACOES, situacaoDe, envioDoPedido, linhaDoEnvio, atrasado, entregueComAtraso, escolherConsultas,
+  SITUACOES, situacaoDe, envioDoPedido, semRecebedor, linhaDoEnvio, atrasado, entregueComAtraso, escolherConsultas,
 } from '../coletores/rastreio-regras.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/intelipost-pedido.json', import.meta.url), 'utf8'));
@@ -78,16 +78,6 @@ test('volume menos avançado manda na situação', () => {
   assert.equal(l.entregue_em, null);
 });
 
-test('envioDoPedido escolhe pelo order_number na lista e cai no primeiro', () => {
-  const a = { order_number: 'A-01' };
-  const b = { order_number: 'B-01' };
-  assert.equal(envioDoPedido([a, b], 'B-01'), b);
-  assert.equal(envioDoPedido([a, b], 'Z-01'), a);
-  assert.equal(envioDoPedido([], 'A-01'), null);
-  assert.equal(envioDoPedido(null, 'A-01'), null);
-  assert.equal(envioDoPedido(a, 'Z-01'), a);
-});
-
 test('atrasado: previsão atual, senão original; entregue nunca conta', () => {
   const base = { situacao: 'transito', previsao: null, previsao_original: null, entregue_em: null };
   assert.equal(atrasado({ ...base, previsao: new Date(AGORA - HORA).toISOString() }, AGORA), true);
@@ -117,4 +107,44 @@ test('escolherConsultas: novos primeiro, depois não finalizados mais antigos; r
   ];
   assert.deepEqual(escolherConsultas(linhas, ['n1', 'n2'], AGORA, 100), ['n1', 'n2', 'velho', 'fora-3h', 'antigo44', 'recente']);
   assert.deepEqual(escolherConsultas(linhas, ['n1', 'n2'], AGORA, 3), ['n1', 'n2', 'velho']);
+});
+
+test('envioDoPedido só aceita envio do próprio pedido (orderId ou número do marketplace)', () => {
+  const a = { order_number: 'A-01' };
+  const b = { order_number: '251003823', sales_order_number: '251003823' };
+  assert.equal(envioDoPedido([a], ['Z-01']), null, 'NF de outro pedido não serve');
+  assert.equal(envioDoPedido([a, b], ['Z-01', '251003823']), b);
+  const z = { order_number: 'Z-01' };
+  assert.equal(envioDoPedido(z, ['Z-01']), z);
+  assert.equal(semRecebedor('Niteroi - Carga coletada'), 'Niteroi - Carga coletada', 'carga não é RG');
+  assert.equal(envioDoPedido({ order_number: 'X' }, ['Z-01']), null);
+  assert.equal(envioDoPedido({ order_number: 'X', sales_order_number: '00-Z-01' }, ['Z-01']), null);
+});
+
+test('linhaDoEnvio corta nome/documento de quem recebeu e só aceita links https', () => {
+  const c = copia();
+  const h = c.shipment_order_volume_array[0].shipment_order_volume_state_history_array[0];
+  h.provider_message = 'Entrega realizada - Recebido por JOAO DA SILVA RG 1234567';
+  c.tracking_url = 'javascript:alert(1)';
+  h.attachments[0].url = 'http://inseguro.exemplo/x.png';
+  const l = linhaDoEnvio(c, BASE, AGORA_ISO);
+  assert.ok(!JSON.stringify(l).includes('JOAO'));
+  assert.ok(!JSON.stringify(l).includes('1234567'));
+  assert.equal(l.ultimo_evento, 'Entrega realizada - [recebedor omitido]');
+  assert.equal(l.link, null);
+  assert.equal(l.comprovante, null);
+});
+
+test('volume com problema na entrega manda na situação mesmo com outro em trânsito', () => {
+  const c = copia();
+  const v1 = c.shipment_order_volume_array[0];
+  v1.shipment_order_volume_state = 'IN_TRANSIT';
+  const v2 = structuredClone(v1);
+  v2.shipment_order_volume_state = 'DELIVERY_FAILED';
+  c.shipment_order_volume_array.push(v2);
+  assert.equal(linhaDoEnvio(c, BASE, AGORA_ISO).situacao, 'problema');
+});
+
+test('atrasado usa a original quando a atual vem vazia', () => {
+  assert.equal(atrasado({ situacao: 'transito', previsao: '', previsao_original: new Date(AGORA - HORA).toISOString() }, AGORA), true);
 });

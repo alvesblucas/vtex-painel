@@ -25,21 +25,28 @@ const MAPA = {
   CANCELLED: 'cancelado',
 };
 
-// Do menos para o mais avançado; cancelado por último (só manda se todos os volumes estiverem cancelados).
-export const ORDEM = ['aguardando', 'transito', 'saiu', 'problema', 'entregue', 'cancelado'];
+// Ordem para escolher a situação do pedido entre os volumes: problema na entrega manda (não pode sumir do alerta);
+// depois o menos avançado; cancelado por último (só manda se todos os volumes estiverem cancelados).
+export const ORDEM = ['problema', 'aguardando', 'transito', 'saiu', 'entregue', 'cancelado'];
 
 export const situacaoDe = (estado) => MAPA[estado] ?? 'transito';
 
-// A consulta por NF devolve lista; por pedido, um objeto.
-export function envioDoPedido(content, orderId) {
-  if (!content) return null;
-  if (!Array.isArray(content)) return content;
-  if (!content.length) return null;
-  return content.find((e) => e?.order_number === orderId) ?? content[0];
+// Só aceita o envio do próprio pedido: order_number ou sales_order_number igual ao orderId ou ao número do
+// marketplace. A NF pode ser de outro pedido (número repetido entre séries/filiais): aí não serve, para o atendente
+// nunca mandar ao cliente o rastreio de outra pessoa. A consulta por NF devolve lista; por pedido, um objeto.
+export function envioDoPedido(content, ids) {
+  const validos = new Set((ids ?? []).filter(Boolean).map(String));
+  const lista = Array.isArray(content) ? content : content ? [content] : [];
+  return lista.find((e) => validos.has(String(e?.order_number ?? '')) || validos.has(String(e?.sales_order_number ?? ''))) ?? null;
 }
 
-const mensagemDe = (h) => h.provider_message || h.shipment_volume_micro_state?.description
-  || h.shipment_order_volume_state_localized || h.shipment_order_volume_state || '';
+// Algumas transportadoras escrevem nome e documento de quem recebeu na mensagem: corta dali em diante.
+const RECEBEDOR = /(recebid[oa]\s+por|recebedor|\brg\b|\bcpf\b|documento).*$/is;
+export const semRecebedor = (texto) => String(texto ?? '').replace(RECEBEDOR, '[recebedor omitido]');
+const soHttps = (url) => (/^https:\/\//i.test(String(url ?? '')) ? url : null);
+
+const mensagemDe = (h) => semRecebedor(h.provider_message || h.shipment_volume_micro_state?.description
+  || h.shipment_order_volume_state_localized || h.shipment_order_volume_state || '');
 
 export function linhaDoEnvio(envio, base, agoraIso) {
   const volumes = envio.shipment_order_volume_array?.length ? envio.shipment_order_volume_array : [{ shipment_order_volume_state: envio.shipment_order_volume_state }];
@@ -68,8 +75,8 @@ export function linhaDoEnvio(envio, base, agoraIso) {
     previsao: envio.estimated_delivery_date_iso ?? null,
     previsao_original: volume.original_estimated_delivery_date_iso ?? null,
     entregue_em: situacao === 'entregue' ? (volume.delivered_date_iso ?? envio.delivered_date_iso ?? null) : null,
-    link: envio.tracking_url ?? null,
-    comprovante: pod?.url ?? null,
+    link: soHttps(envio.tracking_url),
+    comprovante: soHttps(pod?.url),
     historico: JSON.stringify(eventos.map(({ em, estado, mensagem }) => ({ em, estado, mensagem }))),
     encontrado: 1,
     consultado: agoraIso,
@@ -81,7 +88,7 @@ export function linhaDoEnvio(envio, base, agoraIso) {
 // Não entregue com a previsão (atual, senão a original) já passada. Entregue/cancelado nunca contam.
 export function atrasado(linha, agoraMs) {
   if (linha.situacao === 'entregue' || linha.situacao === 'cancelado' || linha.situacao === 'fora') return false;
-  const prev = Date.parse(linha.previsao ?? linha.previsao_original ?? '');
+  const prev = Date.parse(linha.previsao || linha.previsao_original || '');
   return Number.isFinite(prev) && prev < agoraMs;
 }
 

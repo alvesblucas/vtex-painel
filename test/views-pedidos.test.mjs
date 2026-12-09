@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -193,4 +193,16 @@ test('htmlResultadoRastreio: escapa, mostra prazo, link de copiar e casos sem In
   const fora = htmlResultadoRastreio({ ...base, situacao: 'fora', rotulo: 'Não está na Intelipost', transportadora: null, link: null, historico: [] }, -3);
   assert.ok(fora.includes('Não está na Intelipost'));
   assert.ok(!fora.includes('data-copiar'));
+});
+
+test('textoConsultado: hora se hoje, data se outro dia, aviso de sem atualização', () => {
+  assert.equal(textoConsultado(em(-10), AGORA, -3), 'consultado às 11:50');
+  assert.equal(textoConsultado(em(-60 * 26), AGORA, -3), 'consultado em 06/12 às 10:00');
+  assert.equal(textoConsultado(em(-60 * 24 * 3), AGORA, -3, true), 'sem atualização há 3 dias');
+  assert.equal(textoConsultado(null, AGORA, -3), 'ainda não consultado');
+});
+
+test('linhaRastreio: aguardando coleta mostra há quantas horas úteis', () => {
+  const r = { pedido_id: 'A-01', canal: 'Site', transportadora: 'Azul Cargo', nf: '1', situacao: 'aguardando', rotulo: 'Aguardando coleta', ultimo_evento: null, previsao: null, atrasado: false, horas_uteis: 5.5 };
+  assert.ok(linhaRastreio(r, -3).includes('faturado há 5,5h úteis'));
 });

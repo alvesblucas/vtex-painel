@@ -77,7 +77,11 @@ test('contagens: atrasado só não entregue; entregue hoje com atraso conta só 
   assert.equal(hoje.entregue_com_atraso, true);
   assert.equal(hoje.atrasado, false);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'TR-ATR').atrasado, true);
-  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado'];
+  const ag = corpo.pedidos.find((p) => p.pedido_id === 'AG-02');
+  assert.equal(typeof ag.horas_uteis, 'number');
+  assert.ok(ag.horas_uteis > 0);
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'TR-01').horas_uteis, null);
+  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado', 'horas_uteis'];
   for (const p of corpo.pedidos) assert.deepEqual(Object.keys(p).sort(), [...permitidos].sort());
   assert.ok('atualizado' in corpo);
 });

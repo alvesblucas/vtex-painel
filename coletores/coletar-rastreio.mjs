@@ -47,6 +47,7 @@ async function listarFaturados(vtex, agoraMs) {
 export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_000, teto = 300, paralelo = 4 }, deps) {
   const { vtex, d1, intelipost, cfg, aplicar, relogio = Date.now, log = console.log } = deps;
   const quando = iso(agoraMs);
+  const inicioPasso = relogio();
   const limpar = (e) => limparErro(e, segredos);
   try {
     const semIntelipost = new Set(cfg.rastreio?.semIntelipost ?? []);
@@ -71,7 +72,11 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
         novosIgnorados.push(p.orderId);
         continue;
       }
-      if (!Number.isFinite(nf) || nf < agoraMs - JANELA_DIAS * DIA_MS) continue;
+      // NF fora da janela (ou sem data): não entra, e não é reaberto na OMS nas próximas rodadas.
+      if (!Number.isFinite(nf) || nf < agoraMs - JANELA_DIAS * DIA_MS) {
+        novosIgnorados.push(p.orderId);
+        continue;
+      }
       pendentes.push({
         pedido_id: p.orderId, numero_mkt: p.marketplaceOrderId || null, canal: canalDe(p, cfg), nf: notaFiscal(p),
         nf_emissao: iso(nf), situacao: 'pendente', encontrado: 1, consultado: null, finalizado: null, atualizado: quando,
@@ -92,7 +97,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
         const id = ordem[proximo++];
         const base = bases.get(id);
         try {
-          const { envio } = await intelipost.consultar(id, base.nf);
+          const { envio } = await intelipost.consultar(id, base.nf, base.numero_mkt ? [base.numero_mkt] : []);
           consultados++;
           if (envio) gravar.set(id, linhaDoEnvio(envio, base, quando));
           else {
@@ -118,7 +123,10 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     if (novosIgnorados.length) partes.push(upsertSql('rastreio_ignorados', novosIgnorados.map((id) => ({ pedido_id: id, criado: quando })), ['pedido_id']));
     partes.push(`DELETE FROM rastreio WHERE finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
     partes.push(`DELETE FROM rastreio WHERE finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);
-    partes.push(`DELETE FROM rastreio WHERE encontrado = 0 AND nf_emissao < ${sqlValor(iso(agoraMs - JANELA_DIAS * DIA_MS))}`);
+    // Não encontrado que sai da janela vai para os ignorados (a listagem da OMS ainda o traz por alguns dias).
+    const foraVencido = sqlValor(iso(agoraMs - JANELA_DIAS * DIA_MS));
+    partes.push(`INSERT OR IGNORE INTO rastreio_ignorados (pedido_id, criado) SELECT pedido_id, ${sqlValor(quando)} FROM rastreio WHERE encontrado = 0 AND nf_emissao < ${foraVencido}`);
+    partes.push(`DELETE FROM rastreio WHERE encontrado = 0 AND nf_emissao < ${foraVencido}`);
     partes.push(`DELETE FROM rastreio_ignorados WHERE criado < ${sqlValor(iso(agoraMs - IGNORADOS_DIAS * DIA_MS))}`);
     await aplicar(`${partes.map((s) => s.replace(/;\s*$/, '')).join(';\n')};\n`);
 
@@ -126,7 +134,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: 'rastreio', quando, ok: 1, registros: consultados, erro: null });
     const resumo = { acompanhados, consultados, naoEncontrados, erros429: intelipost.stats.erros429, ms };
-    log(`Rastreio: ${acompanhados} acompanhados, ${consultados} consultados, ${naoEncontrados} não encontrados, ${resumo.erros429} 429, ${Math.round(ms / 1000)} s`);
+    log(`Rastreio: ${acompanhados} acompanhados, ${consultados} consultados, ${naoEncontrados} não encontrados, ${resumo.erros429} 429, ${Math.round(ms / 1000)} s (passo ${Math.round((relogio() - inicioPasso) / 1000)} s)`);
     return resumo;
   } catch (e) {
     try {
