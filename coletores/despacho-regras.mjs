@@ -82,6 +82,18 @@ export function situacaoFaturado(prazoIso, faturadoIso) {
   return !Number.isNaN(prazo) && paraMs(faturadoIso) > prazo ? 'faturado_atrasado' : 'faturado';
 }
 
+// Faturado cruzado com o rastreio da Intelipost (ras_situacao/coletado_em da tabela rastreio, ou nulos):
+// - coletado (data de coleta, ou já em trânsito/saiu/entregue): segue a visibilidade de hoje;
+// - ainda aguardando coleta na Intelipost: no prazo como hoje; depois do dia do prazo vira "nao_coletado" e fica;
+// - sem rastreio útil (sem linha, pendente, fora da Intelipost, cancelado): comportamento de antes.
+const RAS_COLETADO = new Set(['transito', 'saiu', 'entregue']);
+export function coletaDoFaturado(p, agoraMs, fusoHoras) {
+  const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
+  if (p.coletado_em || RAS_COLETADO.has(p.ras_situacao)) return { situacao: 'coletado', visivel };
+  if (p.ras_situacao === 'aguardando' && !visivel) return { situacao: 'nao_coletado', visivel: true };
+  return { situacao: situacaoFaturado(p.prazo, p.faturado), visivel };
+}
+
 export function situacao(prazoIso, agoraMs, fusoHoras) {
   const prazo = paraMs(prazoIso);
   if (Number.isNaN(prazo)) return 'sem_regra';

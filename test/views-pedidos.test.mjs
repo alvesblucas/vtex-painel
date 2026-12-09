@@ -6,7 +6,7 @@ const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
 
 test('rótulos de situação e fonte', () => {
-  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso' });
+  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado' });
 });
 
 test('mensagemVazia: coleta ainda não concluída x lista realmente vazia', () => {
@@ -49,7 +49,7 @@ test('filtrarPorMarketplace e contarSituacoes', () => {
   ];
   assert.equal(filtrarPorMarketplace(ps, '').length, 3);
   assert.equal(filtrarPorMarketplace(ps, 'Raia').length, 2);
-  assert.deepEqual(contarSituacoes(ps), { atrasado: 0, hoje: 1, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 2 });
+  assert.deepEqual(contarSituacoes(ps), { atrasado: 0, hoje: 1, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 2, coletado: 0, nao_coletado: 0 });
 });
 
 test('cartões: Aguardando coleta no lugar de Sem regra', () => {
@@ -247,4 +247,22 @@ test('htmlDetalheRastreio: usa o resultado exato do pedido; sem ele, mensagem', 
   assert.ok(!h.includes('Pedido 1682-01'));
   assert.equal(htmlDetalheRastreio(res, '9999-01', -3), '<p class="muted">Não foi possível carregar este pedido.</p>');
   assert.equal(htmlDetalheRastreio(undefined, '9999-01', -3), '<p class="muted">Não foi possível carregar este pedido.</p>');
+});
+
+test('Marketplaces: coletado e não coletado na linha, na contagem e no número da sub-aba', () => {
+  const agora = Date.parse('2026-12-09T18:00:00Z');
+  const base = { marketplace: 'Panvel', pedido_id: 'PVL-1-01', compra: '2026-12-08T12:00:00Z', prazo: '2026-12-09T20:00:00Z', status: 'invoiced', faturado: '2026-12-09T13:00:00Z' };
+  const col = linhaPedido({ ...base, situacao: 'coletado', coletado_em: '2026-12-09T17:20:00Z' }, agora, -3);
+  assert.match(col, /Coletado às 14:20/);
+  assert.match(col, /st-ok[^>]*><i[^>]*><\/i>Coletado</);
+  assert.match(linhaPedido({ ...base, situacao: 'coletado', coletado_em: null }, agora, -3), />Coletado</);
+  const nc = linhaPedido({ ...base, situacao: 'nao_coletado' }, agora, -3);
+  assert.match(nc, /st-erro[^>]*><i[^>]*><\/i>Não coletado</);
+  assert.match(nc, /Faturado às 10:00/);
+  const c = contarSituacoes([{ situacao: 'coletado' }, { situacao: 'nao_coletado' }, { situacao: 'faturado' }]);
+  assert.equal(c.faturado, 2);
+  assert.equal(c.coletado, 1);
+  assert.equal(c.nao_coletado, 1);
+  const mkt = itensSubPedidos(null, { atrasado: 1, hoje: 1, nao_coletado: 2 }).find((i) => i.id === 'marketplaces');
+  assert.equal(mkt.n, 4);
 });

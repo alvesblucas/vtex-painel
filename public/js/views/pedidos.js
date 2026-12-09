@@ -7,10 +7,12 @@ import { gavetaLeitura } from './modal.js';
 
 export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
-  faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso',
+  faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado',
 };
-const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso' }; // as demais: neutra (fora)
-const FATURADO = new Set(['faturado', 'faturado_atrasado']);
+const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro' }; // as demais: neutra (fora)
+// Faturados (linha esmaecida, status com a hora da nota); os que aguardam coleta contam no cartão Faturados.
+const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado']);
+const AGUARDA_COLETA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado']);
 
 // Status da OMS em português; código desconhecido aparece cru.
 export const ROTULO_STATUS = {
@@ -27,22 +29,23 @@ export const filtrarPorMarketplace = (pedidos, marketplace) => (marketplace ? pe
 
 // Mesma contagem da API, refeita no navegador depois do filtro.
 export function contarSituacoes(pedidos) {
-  const c = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0 };
+  const c = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0, coletado: 0, nao_coletado: 0 };
   for (const p of pedidos) {
-    if (FATURADO.has(p.situacao)) c.faturado++;
-    else if (p.situacao in c) c[p.situacao]++;
+    if (AGUARDA_COLETA.has(p.situacao)) c.faturado++;
+    if (p.situacao === 'coletado' || p.situacao === 'nao_coletado') c[p.situacao]++;
+    else if (!FATURADO.has(p.situacao) && p.situacao in c) c[p.situacao]++;
     if (p.chegou_atrasado) c.chegou_atrasado++;
   }
   return c;
 }
 
 // Status dos faturados com a hora da nota ("Faturado às HH:MM"; outro dia leva a data).
-export function textoFaturado(faturadoIso, agoraMs, fuso) {
+export function textoFaturado(faturadoIso, agoraMs, fuso, verbo = 'Faturado') {
   const ms = Date.parse(faturadoIso ?? '');
-  if (Number.isNaN(ms)) return 'Faturado';
+  if (Number.isNaN(ms)) return verbo;
   const [data, hora] = quando(faturadoIso, fuso).split(' ');
   const dia = (x) => new Date(x + fuso * 3600000).toISOString().slice(0, 10);
-  return dia(ms) === dia(agoraMs) ? `Faturado às ${hora}` : `Faturado em ${data} às ${hora}`;
+  return dia(ms) === dia(agoraMs) ? `${verbo} às ${hora}` : `${verbo} em ${data} às ${hora}`;
 }
 
 // Etiqueta da Amazon (só pedidos em aberto): já dá para imprimir ou a partir de quando.
@@ -144,11 +147,11 @@ function pintarSite(el, d, fuso) {
   el.innerHTML = `${tabela}${dups}${azul ? linkAzul(azul) : ''}`;
 }
 
-// Números das sub-abas: Site = casos do site não conferidos; Marketplaces = atrasados + vencem hoje;
+// Números das sub-abas: Site = casos do site não conferidos; Marketplaces = atrasados + vencem hoje + não coletados;
 // Rastreio = atrasados + problema na entrega.
 export function itensSubPedidos(contagemSite, contagemDespacho, contagemRastreio = null) {
   const nSite = contagemSite ? (contagemSite.travado ?? 0) + (contagemSite.sem_rastreio ?? 0) + (contagemSite.duplicado ?? 0) : undefined;
-  const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) : undefined;
+  const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) + (contagemDespacho.nao_coletado ?? 0) : undefined;
   const nRas = contagemRastreio ? (contagemRastreio.alerta ?? (contagemRastreio.atrasado ?? 0) + (contagemRastreio.problema ?? 0)) : undefined;
   return [
     { id: 'site', rotulo: 'Site', n: nSite, alerta: nSite > 0 },
@@ -408,7 +411,7 @@ export function linhaPedido(p, agora, fuso) {
       <td class="num">${esc(p.pedido_id)}</td>
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))}</td>
-      <td class="st">${esc(faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
+      <td class="st">${esc(sit === 'coletado' ? textoFaturado(p.coletado_em, agora, fuso, 'Coletado') : faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
       <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}${etq}</td>
     </tr>`;
 }

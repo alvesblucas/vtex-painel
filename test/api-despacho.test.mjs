@@ -67,7 +67,7 @@ test('lista ordena sem regra primeiro e depois por prazo; contagem por situaçã
   assert.deepEqual(ordem.slice(1), ['p1', 'p5', 'p3', 'p2']);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').chegou_atrasado, true);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p4').chegou_atrasado, false);
-  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0 };
+  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0, coletado: 0, nao_coletado: 0 };
   for (const [id, ms] of Object.entries(prazos)) {
     const s = ms === null ? 'sem_regra' : situacao(iso(ms), agora, -3);
     assert.equal(corpo.pedidos.find((p) => p.pedido_id === id).situacao, s);
@@ -154,4 +154,28 @@ test('Amazon em aberto traz quando a etiqueta libera; outros marketplaces e fatu
   assert.deepEqual(por['MZN-701-1_DBA'].etiqueta, { libera: '2026-11-16T19:00:00.000Z', liberada: true });
   assert.deepEqual(por['MZN-701-2_DBA'].etiqueta, { libera: '2026-11-17T19:00:00.000Z', liberada: false });
   assert.equal(por['RDM-1'].etiqueta, null);
+});
+
+test('faturados cruzam com o rastreio: coletado, não coletado depois do prazo, contagens', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-08T15:00:00Z') });
+  t.after(() => mock.timers.reset());
+  const db = await banco();
+  const agora = Date.now();
+  const hoje = new Date(agora - 3 * HORA).toISOString().slice(0, 10);
+  const ras = (id, situacao, coletado = null) => db.prepare('INSERT INTO rastreio (pedido_id, situacao, coletado_em, atualizado) VALUES (?,?,?,?)').bind(id, situacao, coletado, iso(agora)).run();
+  await hist(db, 'col', 'AAA', hoje, 600, { prazo: iso(agora + 10 * HORA), faturado: iso(agora - 3 * HORA) });
+  await ras('col', 'transito', iso(agora - HORA));
+  await hist(db, 'esp', 'AAA', hoje, 600, { prazo: iso(agora + 10 * HORA), faturado: iso(agora - 2 * HORA) });
+  await ras('esp', 'aguardando');
+  await hist(db, 'nc', 'BBB', '2026-03-05', 600, { prazo: '2026-03-05T20:00:00.000Z', faturado: '2026-03-05T12:00:00.000Z' });
+  await ras('nc', 'aguardando');
+  await hist(db, 'proprio', 'BBB', '2026-03-05', 600, { prazo: '2026-03-05T20:00:00.000Z', faturado: '2026-03-05T12:00:00.000Z' });
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  const sit = Object.fromEntries(corpo.pedidos.map((p) => [p.pedido_id, p.situacao]));
+  assert.deepEqual(sit, { col: 'coletado', esp: 'faturado', nc: 'nao_coletado' });
+  assert.deepEqual(corpo.pedidos.map((p) => p.pedido_id), ['nc', 'esp', 'col'], 'não coletado à frente dos faturados');
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'col').coletado_em, iso(agora - HORA));
+  assert.equal(corpo.contagem.faturado, 2);
+  assert.equal(corpo.contagem.coletado, 1);
+  assert.equal(corpo.contagem.nao_coletado, 1);
 });

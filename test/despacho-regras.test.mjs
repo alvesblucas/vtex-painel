@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado, liberacaoEtiqueta, etiquetaDoPedido,
+  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado, coletaDoFaturado, liberacaoEtiqueta, etiquetaDoPedido,
 } from '../coletores/despacho-regras.mjs';
 
 const R1 = { diasUteis: 1 };
@@ -114,4 +114,17 @@ test('etiquetaDoPedido: só pedido Amazon (MZN-) com prazo; liberada a partir da
   assert.deepEqual(etiquetaDoPedido({ pedido_id: 'MZN-701-1_DBA', prazo }, depois, -3), { libera: '2026-11-16T19:00:00.000Z', liberada: true });
   assert.equal(etiquetaDoPedido({ pedido_id: 'RDM-1', prazo }, depois, -3), null);
   assert.equal(etiquetaDoPedido({ pedido_id: 'MZN-701-2_DBA', prazo: null }, depois, -3), null);
+});
+
+test('coletaDoFaturado: coletado, aguardando, não coletado e sem rastreio', () => {
+  const agora = Date.parse('2026-12-09T15:00:00Z');
+  const hoje = { prazo: '2026-12-10T02:59:59Z', faturado: '2026-12-09T13:00:00Z' }; // prazo 09/12
+  const passou = { prazo: '2026-12-08T02:59:59Z', faturado: '2026-12-07T13:00:00Z' }; // prazo 07/12
+  assert.deepEqual(coletaDoFaturado({ ...hoje, ras_situacao: 'transito', coletado_em: '2026-12-09T14:00:00Z' }, agora, -3), { situacao: 'coletado', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: 'entregue', coletado_em: null }, agora, -3), { situacao: 'coletado', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...hoje, ras_situacao: 'aguardando' }, agora, -3), { situacao: 'faturado', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: 'aguardando' }, agora, -3), { situacao: 'nao_coletado', visivel: true });
+  for (const ras of [null, 'pendente', 'fora', 'cancelado']) {
+    assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: ras }, agora, -3), { situacao: 'faturado', visivel: false }, String(ras));
+  }
 });

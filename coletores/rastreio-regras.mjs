@@ -48,6 +48,23 @@ const soHttps = (url) => (/^https:\/\//i.test(String(url ?? '')) ? url : null);
 const mensagemDe = (h) => semRecebedor(h.provider_message || h.shipment_volume_micro_state?.description
   || h.shipment_order_volume_state_localized || h.shipment_order_volume_state || '');
 
+// Coleta: o volume foi coletado na data de despacho (shipped_date_iso) ou no 1º evento já em trânsito/entregue.
+// O pedido só está coletado quando todos os volumes estão; vale a maior data. Sem isso: null.
+const ESTADOS_COLETADO = new Set(['SHIPPED', 'IN_TRANSIT', 'TO_BE_DELIVERED', 'DELIVERED']);
+const isoOuNull = (x) => (Number.isFinite(Date.parse(x ?? '')) ? new Date(Date.parse(x)).toISOString() : null);
+function coletadoDoVolume(v) {
+  const despacho = isoOuNull(v.shipped_date_iso);
+  if (despacho) return despacho;
+  const datas = (v.shipment_order_volume_state_history_array ?? [])
+    .filter((h) => ESTADOS_COLETADO.has(h.shipment_order_volume_state))
+    .map((h) => isoOuNull(h.event_date_iso ?? h.created_iso)).filter(Boolean).sort();
+  return datas[0] ?? null;
+}
+export function coletadoEm(volumes) {
+  const datas = volumes.map(coletadoDoVolume);
+  return datas.length && datas.every(Boolean) ? datas.sort().at(-1) : null;
+}
+
 export function linhaDoEnvio(envio, base, agoraIso) {
   const volumes = envio.shipment_order_volume_array?.length ? envio.shipment_order_volume_array : [{ shipment_order_volume_state: envio.shipment_order_volume_state }];
   const rank = (v) => ORDEM.indexOf(situacaoDe(v.shipment_order_volume_state));
@@ -74,6 +91,7 @@ export function linhaDoEnvio(envio, base, agoraIso) {
     ultimo_evento_em: eventos[0]?.em ?? null,
     previsao: envio.estimated_delivery_date_iso ?? null,
     previsao_original: volume.original_estimated_delivery_date_iso ?? null,
+    coletado_em: coletadoEm(volumes),
     entregue_em: situacao === 'entregue' ? (volume.delivered_date_iso ?? envio.delivered_date_iso ?? null) : null,
     link: soHttps(envio.tracking_url),
     comprovante: soHttps(pod?.url),
@@ -102,7 +120,7 @@ export function entregueComAtraso(linha) {
 // Colunas da tabela rastreio, na ordem do upsert (todas as linhas de um upsert têm de ter as mesmas colunas).
 export const COLUNAS = ['pedido_id', 'numero_mkt', 'canal', 'nf', 'nf_emissao', 'transportadora', 'metodo', 'estado',
   'estado_rotulo', 'situacao', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'previsao_original', 'entregue_em', 'link',
-  'comprovante', 'historico', 'encontrado', 'consultado', 'finalizado', 'atualizado'];
+  'comprovante', 'historico', 'encontrado', 'consultado', 'finalizado', 'atualizado', 'coletado_em'];
 export const linhaCompleta = (parcial) => Object.fromEntries(COLUNAS.map((c) => [c, parcial[c] ?? null]));
 
 export const LIMITE_DIAS = 45;

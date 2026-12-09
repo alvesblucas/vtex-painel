@@ -100,3 +100,9 @@ test('rastreio tem índices de busca', async () => {
   const nomes = results.map((r) => r.name);
   for (const i of ['rastreio_nf', 'rastreio_numero_mkt', 'rastreio_situacao']) assert.ok(nomes.includes(i), `falta ${i}`);
 });
+
+test('rastreio tem coletado_em', async () => {
+  const db = await criarD1Falso();
+  const { results } = await db.prepare("SELECT name FROM pragma_table_info('rastreio')").all();
+  assert.ok(results.some((c) => c.name === 'coletado_em'));
+});
