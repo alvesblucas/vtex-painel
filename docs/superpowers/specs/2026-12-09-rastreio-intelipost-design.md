@@ -64,13 +64,18 @@ Três usos, ditos pelo usuário (09/12):
   (`1682081041957-01`, sem e com `-01`, e por `sales_order_number`) **não foram achados** — mas eram possivelmente
   não faturados. A NF vem de `packageAttachment.packages[].invoiceNumber` na OMS. **Primeira tarefa do plano:
   confirmar com 3 pedidos do site faturados por transportadora (1 Azul) e 2 de marketplace** que
-  `GET /shipment_order/invoice/{nf}` acha o pedido e que o retorno é único. Se a NF voltar mais de um envio (NF de
+  `GET /shipment_order/invoice/{nf}` acha o pedido e que o retorno é único. A Azul **está** na Intelipost com
+  rastreio completo (o exemplo de 09/12 é Azul Cargo, entregue, com histórico e comprovante); o que está quebrado é
+  só o envio Intelipost → VTEX (comentário em `travados-regras.mjs`). Se a NF voltar mais de um envio (NF de
   número repetido entre séries/filiais), desempatar pela `invoice_key` (chave da NF, também na OMS, campo
   `invoiceKey`) com o endpoint por chave. Se a NF não achar pedidos do site, parar e voltar ao usuário.
 - **Limite de consultas desconhecido.** A doc só diz que "algumas APIs" respondem 429 com `ratelimit-reset` /
   `x-ratelimit-remaining-minute`. O cliente respeita esses cabeçalhos (espera e tenta de novo) e para de consultar
   na rodada se receber 429 três vezes, gravando o que já tem.
-- **Tempo por rodada:** meta de **até ~30 s a mais** por execução do job (resposta média medida: ~150 ms). Usar
+- **Tempo por rodada (chamada minha, 09/12):** o GitHub cobra cada job arredondado para o minuto de cima, e o job
+  do despacho hoje leva de 50 s a 1m30s (cobrado 1 ou 2 min). O passo do rastreio tem um **orçamento de tempo
+  rígido de 30 s**: ao bater 30 s ele para de consultar, grava o que tem e o resto fica para a próxima rodada (a
+  prioridade garante que todos rodem). Assim o job fica em até 2 min. A meta é **até ~30 s a mais** por execução do job (resposta média medida: ~150 ms). Usar
   algumas consultas em paralelo (construtor escolhe, começando por 4) e um **teto de consultas por rodada**
   (construtor escolhe, ex. 300), priorizando: (1) faturados novos nunca consultados; (2) os não finalizados
   consultados há mais tempo. Medir na primeira rodada real e registrar no log: consultas, 429s, duração.
@@ -97,6 +102,9 @@ Três usos, ditos pelo usuário (09/12):
   `travados-regras.mjs` (`propria` = Bisturi Express ou retirada), aplicado a qualquer canal.
 - **Finalizado** = `DELIVERED` ou `CANCELLED` na Intelipost: não é mais consultado; fica no banco por **30 dias**
   depois de finalizar (para a busca "foi entregue?"), depois é apagado.
+- **Encontrado e não finalizado que sai da janela de 15 dias (chamada minha):** continua sendo consultado até
+  finalizar ou até **45 dias** da emissão da NF (é justamente o caso mais atrasado, ex. Azul parada). Depois de
+  45 dias deixa de ser consultado, fica marcado "sem atualização há N dias" e é apagado aos 60 dias.
 - **Não encontrado** na Intelipost (404/"desconhecido"): guarda o pedido com situação "Não está na Intelipost" e
   tenta de novo no máximo 1x por hora, até sair da janela. Aparece na lista com esse rótulo (pode ser pedido de
   marketplace com entrega própria do marketplace — informativo, não é alerta).
@@ -113,6 +121,8 @@ Três usos, ditos pelo usuário (09/12):
   passou; ou entregue com `delivered_date` depois da previsão original. **Não usar** `delivered_late` da
   Intelipost (no exemplo de 09/12 a entrega foi 4 dias depois da previsão original e veio `delivered_late: false`).
 - **Entregues hoje:** `delivered_date` no dia de hoje (fuso do painel).
+- **Cartão "Atrasados" e o número da sub-aba contam só pedidos NÃO entregues (chamada minha).** Entregue com
+  atraso é só um rótulo no resultado e na lista ("entregue com atraso"), para não inflar o alerta por 30 dias.
 - **Aguardando coleta** vem ordenada do mais antigo para o mais novo pela emissão da NF, com "há N h úteis"
   (reusar `horasUteis`).
 
