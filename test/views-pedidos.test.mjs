@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado, OPCOES_SITUACAO_RASTREIO, htmlListaRastreio } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado, OPCOES_SITUACAO_RASTREIO, htmlListaRastreio, htmlDetalheRastreio } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -230,4 +230,21 @@ test('htmlListaRastreio mostra até o limite e oferece mostrar mais', () => {
   assert.match(h, /data-mais-rastreio/);
   assert.match(h, /Mostrar mais \(2 restantes\)/);
   assert.ok(!htmlListaRastreio(pedidos, -3, 10).includes('data-mais-rastreio'));
+});
+
+test('linhaRastreio: número do pedido é botão que abre o detalhe', () => {
+  const r = { pedido_id: 'A"-01', canal: 'Site', transportadora: 'Jadlog', nf: '1', situacao: 'transito', rotulo: 'Em trânsito', ultimo_evento: null, previsao: null, atrasado: false };
+  const h = linhaRastreio(r, -3);
+  assert.match(h, /<button type="button" class="link-pedido" data-detalhe-rastreio="A&quot;-01">A&quot;-01<\/button>/);
+});
+
+test('htmlDetalheRastreio: usa o resultado exato do pedido; sem ele, mensagem', () => {
+  const base = { canal: 'Site', transportadora: 'Jadlog', nf: '1', situacao: 'transito', rotulo: 'Em trânsito', historico: [] };
+  const res = [{ ...base, pedido_id: '1682-01' }, { ...base, pedido_id: '1682-02', transportadora: 'Correios' }];
+  const h = htmlDetalheRastreio(res, '1682-02', -3);
+  assert.match(h, /Pedido 1682-02/);
+  assert.ok(h.includes('Correios'));
+  assert.ok(!h.includes('Pedido 1682-01'));
+  assert.equal(htmlDetalheRastreio(res, '9999-01', -3), '<p class="muted">Não foi possível carregar este pedido.</p>');
+  assert.equal(htmlDetalheRastreio(undefined, '9999-01', -3), '<p class="muted">Não foi possível carregar este pedido.</p>');
 });

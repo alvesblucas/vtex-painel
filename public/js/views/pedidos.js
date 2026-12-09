@@ -3,6 +3,7 @@
 // histórico de prazo por marketplace.
 import { esc, int, num1, pill, quando } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, htmlSubAbas, pintarFileira, semDados } from './comum.js';
+import { gavetaLeitura } from './modal.js';
 
 export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
@@ -326,7 +327,7 @@ export async function render(el, ctx) {
         alvo.innerHTML = '<p class="muted">Não foi possível buscar agora. Tente de novo.</p>';
       }
     });
-    raiz.addEventListener('click', async (ev) => {
+    const copiar = async (ev) => {
       const botao = ev.target.closest('button[data-copiar]');
       if (!botao) return;
       try {
@@ -335,6 +336,23 @@ export async function render(el, ctx) {
       } catch {
         botao.textContent = 'Não deu para copiar';
       }
+    };
+    raiz.addEventListener('click', copiar);
+    // Clique no número do pedido da lista: gaveta com o mesmo conteúdo da busca.
+    b('ras-lista').addEventListener('click', async (ev) => {
+      const gatilho = ev.target.closest('button[data-detalhe-rastreio]');
+      if (!gatilho) return;
+      const id = gatilho.dataset.detalheRastreio;
+      const g = gavetaLeitura({ titulo: `Pedido ${id}`, gatilho, signal: ctx.signal, html: '<p class="muted">Carregando…</p>' });
+      g.corpo.addEventListener('click', copiar);
+      let html;
+      try {
+        const d = await ctx.api(`/api/pedidos/rastreio?q=${encodeURIComponent(id)}`);
+        html = htmlDetalheRastreio(d.resultados, id, fuso);
+      } catch {
+        html = htmlDetalheRastreio(null, id, fuso);
+      }
+      if (g.aberta()) g.corpo.innerHTML = html;
     });
     tarefas.push(bloco(b('ras-lista'), ctx, {
       carregar: () => obterRastreio(),
@@ -472,7 +490,7 @@ export function linhaRastreio(r, fuso) {
     ? `faturado há ${num1(r.horas_uteis)}h úteis`
     : r.ultimo_evento ? `${r.ultimo_evento} (${quando(r.ultimo_evento_em, fuso)})` : '—';
   return `<tr>
-      <td class="num">${esc(r.pedido_id)}</td>
+      <td class="num"><button type="button" class="link-pedido" data-detalhe-rastreio="${esc(r.pedido_id)}">${esc(r.pedido_id)}</button></td>
       <td>${esc(r.canal ?? '')}</td>
       <td>${esc(r.transportadora ?? '—')}</td>
       <td class="num">${esc(r.nf ?? '—')}</td>
@@ -505,6 +523,12 @@ function pintarListaRastreio(el, pedidos, fuso, atualizado, limite = LOTE_RASTRE
   }
   el.innerHTML = htmlListaRastreio(pedidos, fuso, limite);
   el.querySelector('[data-mais-rastreio]')?.addEventListener('click', () => pintarListaRastreio(el, pedidos, fuso, atualizado, limite + LOTE_RASTREIO));
+}
+
+// Detalhe na gaveta: a busca por prefixo pode trazer -01 e -02; vale só o pedido exato clicado.
+export function htmlDetalheRastreio(resultados, pedidoId, fuso) {
+  const r = (resultados ?? []).find((x) => x.pedido_id === pedidoId);
+  return r ? htmlResultadoRastreio(r, fuso) : '<p class="muted">Não foi possível carregar este pedido.</p>';
 }
 
 // Resultado da busca do atendimento: situação, último evento, previsão, link para o cliente e histórico.

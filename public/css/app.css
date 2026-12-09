@@ -890,3 +890,9 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 .hist-rastreio .num { color: var(--muted); margin-right: 6px; }
 
 .mais-rastreio { margin: 12px 0 0; text-align: center; }
+
+.link-pedido { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
+.link-pedido:hover, .link-pedido:focus-visible { color: var(--acento, #8b8cf6); }
+/* Na gaveta o título já diz o pedido: sem o h3 repetido e sem o traço de cima. */
+.gaveta .resultado-rastreio { border-top: 0; padding-top: 0; }
+.gaveta .resultado-rastreio h3 { display: none; }
