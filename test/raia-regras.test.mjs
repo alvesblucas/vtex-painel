@@ -107,3 +107,20 @@ test('histórico: estado também passa por semRecebedor', () => {
   const texto = linha(o).historico;
   assert.ok(!texto.includes('Zeferino'), texto);
 });
+
+test('empate de horário: desempata pelo código do evento (maior = mais novo)', () => {
+  const o = structuredClone(TRANSFERENCIA);
+  o.shipping.status = [
+    { code: '23', date: '2026-12-09 07:59:26', label: 'PROCESSAMENTO NA FILIAL' },
+    { code: '26', date: '2026-12-09 07:59:26', label: 'EM TRANSFERENCIA' },
+    { code: '9', date: '2026-12-08 14:41:25', label: 'DESPACHADO' },
+  ];
+  assert.equal(eventosDe(o, FUSO)[0].estado, 'EM TRANSFERENCIA');
+  o.shipping.status.reverse();
+  assert.equal(eventosDe(o, FUSO)[0].estado, 'EM TRANSFERENCIA');
+});
+
+test('numero_mkt usa o prefixo informado na base', () => {
+  const l = linhaDaRaia(TRANSFERENCIA, { ...BASE, numero_mkt: 'XYZ-261208696461' }, null, AGORA, FUSO);
+  assert.equal(l.numero_mkt, 'XYZ-261208696461');
+});

@@ -189,7 +189,11 @@ portal; `RAIA_BASE` opcional). O histórico da transportadora já vem na lista. 
 despacho pelo número (`RDM-<n>` → `RDM-<n>-01`, só com exatamente um) e gravado na tabela `rastreio` com
 `fonte = 'raia'`, **sem dado pessoal**. "Coletado" = evento COLETA REALIZADA ou o 1º evento depois da etiqueta.
 Ligue com `"rastreio": { "semIntelipost": ["RDM"], "raia": { "prefixo": "RDM" } }` (`status` opcional, padrão
-`[50, 53, 5, 6, 96, 97, 98]`). Rode depois do rastreio da Intelipost; a coleta `raia` aparece em `coletas`.
+`[50, 53, 5, 6, 96, 97, 98]`). Pedidos em aberto são acompanhados por 45 dias; entregues e cancelados, por 20.
+Cada rodada tem orçamento de 60 s (timeout de 10 s e até 3 tentativas por GET): se acabar, grava o que já veio e o
+resto entra na próxima. Link de rastreio (`GET /Tracking`) só depois da coleta, até 30 por rodada. A limpeza das
+linhas da Raia (finalizadas há 30 dias, abertas há 60) é feita pelo próprio coletor. Rode depois do rastreio da
+Intelipost; a coleta `raia` aparece em `coletas`.
 
 ## Atualizando
 

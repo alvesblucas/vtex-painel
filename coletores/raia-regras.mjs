@@ -27,7 +27,7 @@ export function previsaoParaIso(texto, fusoHoras) {
   return localParaIso(/^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t} 23:59:59` : t, fusoHoras);
 }
 
-// Do mais novo para o mais velho; repetidos (mesma data e rótulo) uma vez só. Empate de data mantém a ordem da API.
+// Do mais novo para o mais velho; repetidos (mesma data e rótulo) uma vez só.
 export function eventosDe(order, fusoHoras) {
   const vistos = new Set();
   const saida = [];
@@ -37,9 +37,12 @@ export function eventosDe(order, fusoHoras) {
     const chave = `${em}|${rotulo}`;
     if (!rotulo || vistos.has(chave)) continue;
     vistos.add(chave);
-    saida.push({ em, estado: semRecebedor(rotulo), mensagem: semRecebedor(rotulo) });
+    saida.push({ em, estado: semRecebedor(rotulo), mensagem: semRecebedor(rotulo), codigo: Number(s?.code) });
   }
-  return saida.sort((a, b) => Date.parse(b.em ?? 0) - Date.parse(a.em ?? 0));
+  // Empate de horário: o código do evento (sequencial na RD) desempata; a ordem da API não é confiável.
+  return saida
+    .sort((a, b) => Date.parse(b.em ?? 0) - Date.parse(a.em ?? 0) || (Number.isFinite(b.codigo) && Number.isFinite(a.codigo) ? b.codigo - a.codigo : 0))
+    .map(({ codigo, ...e }) => e);
 }
 
 // COLETA REALIZADA; senão o 1º evento que não seja da etiqueta. Sem isso, null.
@@ -63,7 +66,7 @@ export function situacaoDaRaia(order, eventos, coletadoEm) {
 
 const soHttps = (url) => (/^https:\/\//i.test(String(url ?? '')) ? url : null);
 
-// base: { pedido_id, canal, faturado } do despacho; anterior: { previsao_original, link, finalizado } já gravados (ou null);
+// base: { pedido_id, canal, faturado, numero_mkt (prefixo da config + número RD) } do despacho; anterior: { previsao_original, link, finalizado } já gravados (ou null);
 // link: o tracking_url buscado nesta rodada (ou null).
 export function linhaDaRaia(order, base, anterior, agoraIso, fusoHoras, link = null) {
   const eventos = eventosDe(order, fusoHoras);
@@ -75,7 +78,7 @@ export function linhaDaRaia(order, base, anterior, agoraIso, fusoHoras, link = n
   const fim = situacao === 'entregue' || situacao === 'cancelado';
   return linhaCompleta({
     pedido_id: base.pedido_id,
-    numero_mkt: `RDM-${order.marketplace_number}`,
+    numero_mkt: base.numero_mkt ?? `RDM-${order.marketplace_number}`,
     canal: base.canal ?? null,
     nf: null,
     nf_emissao: base.faturado ?? null,

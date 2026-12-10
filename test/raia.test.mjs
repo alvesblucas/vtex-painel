@@ -74,3 +74,21 @@ test('link: GET /Tracking/{code} devolve só o tracking_url https', async () => 
 test('credencial vazia: lança', () => {
   for (const k of ['email', 'apiKey', 'storeKey']) assert.throws(() => criarRaia({ ...CRED, [k]: '' }), /RAIA_/);
 });
+
+test('timeout ou erro de rede: tenta de novo', async () => {
+  const { raia } = nova([async () => { throw new Error('The operation was aborted due to timeout'); }, resposta(200, pagina(1, 1, [7]))]);
+  // fetchFalso devolve funções chamando-as com a URL: uma função que lança simula o timeout
+  assert.equal((await raia.listar(5, 'a', 'b')).length, 1);
+});
+
+test('erro de rede 3 vezes: lança sem a chave', async () => {
+  const falha = async () => { throw new Error(`rede caiu ${CRED.apiKey}`); };
+  const { raia } = nova([falha, falha, falha]);
+  await assert.rejects(raia.listar(5, 'a', 'b'), (e) => !e.message.includes(CRED.apiKey) && /Orders\/list/.test(e.message));
+});
+
+test('orçamento esgotado: o erro leva os pedidos já lidos (parcial) e marca esgotado', async () => {
+  let t = 0;
+  const { raia } = nova([resposta(200, pagina(1, 3, [1, 2])), resposta(200, pagina(2, 3, [3]))], { relogio: () => (t += 40_000) });
+  await assert.rejects(raia.listar(5, 'a', 'b', { prazoMs: 60_000 }), (e) => e.esgotado === true && e.parcial.map((o) => o.code).join() === '1,2');
+});

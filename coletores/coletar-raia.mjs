@@ -15,6 +15,8 @@ import { linhaDaRaia, CANCELADO_STATUS, ENTREGUE_STATUS } from './raia-regras.mj
 const DIA_MS = 86_400_000;
 const DIAS_ABERTO = 45; // status em aberto (poucos pedidos): acompanha o atraso longo, como a Intelipost
 const DIAS_FINAL = 20; // entregue/cancelado (a maioria): 21–45 dias só se houver linha da Raia aberta antiga
+const FINALIZADO_DIAS = 30; // mesmas regras de limpeza do rastreio da Intelipost
+const ABERTO_MAX_DIAS = 60;
 const LINKS_MAX = 30; // links novos (GET /Tracking) por rodada
 const LINK_SITUACOES = new Set(['transito', 'saiu', 'problema', 'entregue']);
 
@@ -45,8 +47,17 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
     for (const s of conf.status.filter(ehFinal)) consultas.push([s, desdeFinal, ate]);
     if (abertasAntigas > 0) for (const s of conf.status.filter(ehFinal)) consultas.push([s, desdeAberto, diaLocal(agoraMs - (DIAS_FINAL + 1) * DIA_MS, fuso)]);
     const pedidos = new Map();
+    let incompleto = false;
     for (const [status, de, ateDia] of consultas) {
-      for (const o of await raia.listar(status, de, ateDia, { prazoMs: restante() })) pedidos.set(String(o.code), o);
+      try {
+        for (const o of await raia.listar(status, de, ateDia, { prazoMs: restante() })) pedidos.set(String(o.code), o);
+      } catch (e) {
+        if (!e.esgotado) throw e;
+        // Orçamento acabou: grava o que já veio; o resto entra na próxima rodada.
+        for (const o of e.parcial ?? []) pedidos.set(String(o.code), o);
+        incompleto = true;
+        break;
+      }
     }
 
     // 2) Ligação RD -> VTEX pelo despacho (só faturados), e o que já foi gravado antes.
@@ -71,7 +82,7 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
       }
       const [d] = achados;
       const anterior = anteriores.get(d.pedido_id) ?? null;
-      const base = { pedido_id: d.pedido_id, canal: d.marketplace, faturado: d.faturado };
+      const base = { pedido_id: d.pedido_id, canal: d.marketplace, faturado: d.faturado, numero_mkt: `${conf.prefixo}-${o.marketplace_number}` };
       let linha = linhaDaRaia(o, base, anterior, quando, fuso);
       // Link só existe depois que a Total pega o pacote: não gasta GET com aguardando nem cancelado.
       if (!linha.link && LINK_SITUACOES.has(linha.situacao) && links < LINKS_MAX && restante() > 0) {
@@ -86,12 +97,16 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
       linhas.push(linha);
     }
 
-    // 4) Grava numa aplicação só.
-    if (linhas.length) await aplicar(`${upsertSql('rastreio', linhas, ['pedido_id']).replace(/;\s*$/, '')};\n`);
+    // 4) Grava numa aplicação só, com a limpeza das linhas da Raia (não depende do coletor da Intelipost).
+    const partes = [];
+    if (linhas.length) partes.push(upsertSql('rastreio', linhas, ['pedido_id']));
+    partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
+    partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);
+    await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: 'raia', quando, ok: 1, registros: linhas.length, erro: null });
-    const resumo = { lidos: pedidos.size, gravados: linhas.length, semLigacao, ms };
-    log(`Raia: ${resumo.lidos} lidos, ${resumo.gravados} gravados, ${semLigacao} sem ligação, ${links} links buscados, ${Math.round(ms / 1000)} s`);
+    const resumo = { lidos: pedidos.size, gravados: linhas.length, semLigacao, ms, incompleto };
+    log(`Raia: ${resumo.lidos} lidos, ${resumo.gravados} gravados, ${semLigacao} sem ligação, ${links} links buscados, ${Math.round(ms / 1000)} s${incompleto ? ' (lista incompleta: orçamento esgotado, o resto na próxima)' : ''}`);
     return resumo;
   } catch (e) {
     try {

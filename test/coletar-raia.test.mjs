@@ -154,3 +154,37 @@ test('link só para pedido já coletado/entregue; aguardando e cancelado não ga
   await rodar(deps);
   assert.deepEqual(raia.chamadas.filter((c) => c[0] === 'link').map((c) => c[1]), [4557852]);
 });
+
+test('prefixo da config vale para a ligação e o numero_mkt', async () => {
+  const c = { fusoHoras: -3, rastreio: { semIntelipost: [], raia: { prefixo: 'XYZ', status: [5] } } };
+  const { db, deps } = await montar({ cfg: c, porStatus: { 5: [TRANSF] }, despacho: [['XYZ-261208696461-01']] });
+  await rodar(deps);
+  const [l] = await linhas(db);
+  assert.equal(l.numero_mkt, 'XYZ-261208696461');
+});
+
+test('orçamento esgotado no meio: grava o que já veio, coleta ok, e não lista os status seguintes', async () => {
+  const { db, deps, raia, logs } = await montar({ porStatus: {}, despacho: [['RDM-261208696461-01']] });
+  raia.listar = async (status) => {
+    raia.chamadas.push(['listar', status]);
+    throw Object.assign(new Error('orçamento da Raia esgotado'), { esgotado: true, parcial: [structuredClone(TRANSF)] });
+  };
+  const r = await rodar(deps);
+  assert.equal(raia.chamadas.filter((x) => x[0] === 'listar').length, 1);
+  assert.equal((await linhas(db)).length, 1);
+  assert.equal(r.incompleto, true);
+  assert.ok(logs.some((m) => /incompleta/.test(m)));
+});
+
+test('limpeza própria: Raia finalizada há 30+ dias e aberta com NF de 60+ dias saem; Intelipost não é tocada', async () => {
+  const db = await criarD1Falso();
+  const velho = '2026-10-01T00:00:00.000Z';
+  db.exec(`INSERT INTO rastreio (pedido_id, situacao, encontrado, atualizado, nf_emissao, finalizado, fonte) VALUES
+    ('RDM-F-01', 'entregue', 1, '${velho}', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', 'raia'),
+    ('RDM-A-01', 'transito', 1, '${velho}', '${velho}', NULL, 'raia'),
+    ('RDM-N-01', 'transito', 1, '${velho}', '2026-12-01T00:00:00.000Z', NULL, 'raia'),
+    ('S-01', 'entregue', 1, '${velho}', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', 'intelipost')`);
+  const { deps } = await montar({ db, porStatus: {} });
+  await rodar(deps);
+  assert.deepEqual((await linhas(db)).map((l) => l.pedido_id), ['RDM-N-01', 'S-01']);
+});
