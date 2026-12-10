@@ -63,7 +63,7 @@ test('grava os pedidos ligados ao despacho, com fonte raia, numero RD e NF = fat
   assert.equal(l[2].link, 'https://status.ondeestameupedido.com/tracking/x');
   assert.equal(l[2].coletado_em, '2026-12-09T10:59:26.000Z');
   assert.deepEqual(raia.chamadas.filter((c) => c[0] === 'listar').map((c) => [c[1], c[2], c[3]]),
-    [[53, '2026-11-20', '2026-12-10'], [5, '2026-11-20', '2026-12-10'], [6, '2026-11-20', '2026-12-10']]);
+    [[53, '2026-10-26', '2026-12-10'], [5, '2026-10-26', '2026-12-10'], [6, '2026-11-20', '2026-12-10']]);
   assert.deepEqual({ lidos: r.lidos, gravados: r.gravados, semLigacao: r.semLigacao }, { lidos: 3, gravados: 3, semLigacao: 0 });
   const c = await db.prepare("SELECT ok, registros FROM coletas WHERE fonte='raia'").first();
   assert.deepEqual({ ...c }, { ok: 1, registros: 3 });
@@ -89,7 +89,7 @@ test('linha RDM existente da Intelipost vira fonte raia (dados da Raia, link bus
   assert.equal(l.fonte, 'raia');
   assert.equal(l.situacao, 'transito');
   assert.equal(l.encontrado, 1);
-  assert.equal(l.previsao_original, '2026-12-21T03:00:00.000Z');
+  assert.equal(l.previsao_original, '2026-12-22T02:59:59.000Z');
   assert.equal(l.link, 'https://novo/y');
 });
 
@@ -128,4 +128,29 @@ test('falha ao buscar o link não derruba a rodada: grava sem link', async () =>
   const [l] = await linhas(db);
   assert.equal(l.link, null);
   assert.equal(l.situacao, 'transito');
+});
+
+test('em aberto: 45 dias; finalizados: 20 dias, e 21–45 só se houver linha da Raia aberta antiga', async () => {
+  const db = await criarD1Falso();
+  const { deps, raia } = await montar({ db, porStatus: {}, despacho: [] });
+  await rodar(deps);
+  const finais = () => raia.chamadas.filter((c) => c[0] === 'listar' && c[1] === 6).map((c) => [c[2], c[3]]);
+  assert.deepEqual(finais(), [['2026-11-20', '2026-12-10']]);
+  db.exec(`INSERT INTO rastreio (pedido_id, situacao, encontrado, atualizado, nf_emissao, fonte)
+    VALUES ('RDM-9-01', 'transito', 1, '2026-12-01T00:00:00.000Z', '2026-11-01T12:00:00.000Z', 'raia')`);
+  raia.chamadas.length = 0;
+  await rodar(deps);
+  assert.deepEqual(finais(), [['2026-11-20', '2026-12-10'], ['2026-10-26', '2026-11-19']]);
+});
+
+test('link só para pedido já coletado/entregue; aguardando e cancelado não gastam GET', async () => {
+  const [SO_ETIQUETA] = LISTA;
+  const cancelado = { ...structuredClone(TRANSF), marketplace_number: '777', code: 777, status: { code: 97, label: 'Cancelado' } };
+  const { deps, raia } = await montar({
+    porStatus: { 53: [SO_ETIQUETA], 5: [TRANSF], 6: [cancelado] },
+    despacho: [['RDM-261208000001-01'], ['RDM-261208696461-01'], ['RDM-777-01']],
+    links: { 4557852: 'https://l/x' },
+  });
+  await rodar(deps);
+  assert.deepEqual(raia.chamadas.filter((c) => c[0] === 'link').map((c) => c[1]), [4557852]);
 });

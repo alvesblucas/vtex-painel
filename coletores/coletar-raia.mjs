@@ -10,11 +10,13 @@ import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mj
 import { criarRaia } from './raia.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
-import { linhaDaRaia } from './raia-regras.mjs';
+import { linhaDaRaia, CANCELADO_STATUS, ENTREGUE_STATUS } from './raia-regras.mjs';
 
 const DIA_MS = 86_400_000;
-const LISTA_DIAS = 20;
+const DIAS_ABERTO = 45; // status em aberto (poucos pedidos): acompanha o atraso longo, como a Intelipost
+const DIAS_FINAL = 20; // entregue/cancelado (a maioria): 21–45 dias só se houver linha da Raia aberta antiga
 const LINKS_MAX = 30; // links novos (GET /Tracking) por rodada
+const LINK_SITUACOES = new Set(['transito', 'saiu', 'problema', 'entregue']);
 
 const iso = (ms) => new Date(ms).toISOString();
 const diaLocal = (ms, fuso) => iso(ms + fuso * 3_600_000).slice(0, 10);
@@ -32,12 +34,19 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
   const restante = () => Math.max(0, orcamentoMs - (relogio() - inicio));
   const limpar = (e) => limparErro(e, segredos);
   try {
-    // 1) Lista da RD, um status por vez (um pedido só aparece num status).
-    const deInicio = diaLocal(agoraMs - LISTA_DIAS * DIA_MS, fuso);
+    // 1) Lista da RD, um status por vez (um pedido só aparece num status). A RD filtra pela data de criação.
+    const ehFinal = (s) => s === ENTREGUE_STATUS || CANCELADO_STATUS.has(s);
     const ate = diaLocal(agoraMs, fuso);
+    const desdeAberto = diaLocal(agoraMs - DIAS_ABERTO * DIA_MS, fuso);
+    const desdeFinal = diaLocal(agoraMs - DIAS_FINAL * DIA_MS, fuso);
+    const [{ n: abertasAntigas }] = await d1.consulta(`SELECT count(*) AS n FROM rastreio WHERE fonte = 'raia' AND finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - (DIAS_FINAL - 1) * DIA_MS))}`);
+    const consultas = [];
+    for (const s of conf.status.filter((x) => !ehFinal(x))) consultas.push([s, desdeAberto, ate]);
+    for (const s of conf.status.filter(ehFinal)) consultas.push([s, desdeFinal, ate]);
+    if (abertasAntigas > 0) for (const s of conf.status.filter(ehFinal)) consultas.push([s, desdeAberto, diaLocal(agoraMs - (DIAS_FINAL + 1) * DIA_MS, fuso)]);
     const pedidos = new Map();
-    for (const status of conf.status) {
-      for (const o of await raia.listar(status, deInicio, ate, { prazoMs: restante() })) pedidos.set(String(o.code), o);
+    for (const [status, de, ateDia] of consultas) {
+      for (const o of await raia.listar(status, de, ateDia, { prazoMs: restante() })) pedidos.set(String(o.code), o);
     }
 
     // 2) Ligação RD -> VTEX pelo despacho (só faturados), e o que já foi gravado antes.
@@ -62,16 +71,19 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
       }
       const [d] = achados;
       const anterior = anteriores.get(d.pedido_id) ?? null;
-      let link = null;
-      if (!anterior?.link && links < LINKS_MAX && restante() > 0) {
+      const base = { pedido_id: d.pedido_id, canal: d.marketplace, faturado: d.faturado };
+      let linha = linhaDaRaia(o, base, anterior, quando, fuso);
+      // Link só existe depois que a Total pega o pacote: não gasta GET com aguardando nem cancelado.
+      if (!linha.link && LINK_SITUACOES.has(linha.situacao) && links < LINKS_MAX && restante() > 0) {
         links++;
         try {
-          link = await raia.link(o.code);
+          const link = await raia.link(o.code);
+          if (link) linha = linhaDaRaia(o, base, anterior, quando, fuso, link);
         } catch (e) {
           log(`Aviso: link de ${d.pedido_id} pulado (${limpar(e).split('\n')[0].slice(0, 80)}).`);
         }
       }
-      linhas.push(linhaDaRaia(o, { pedido_id: d.pedido_id, canal: d.marketplace, faturado: d.faturado }, anterior, quando, fuso, link));
+      linhas.push(linha);
     }
 
     // 4) Grava numa aplicação só.

@@ -5,7 +5,7 @@
 import { semRecebedor, linhaCompleta } from './rastreio-regras.mjs';
 
 export const CANCELADO_STATUS = new Set([96, 97, 98]); // Cancelado Pré, Cancelado, Cancelar na Transportadora
-const ENTREGUE_STATUS = 6;
+export const ENTREGUE_STATUS = 6;
 const ETIQUETA = /^(CRIADO NA TRANSPORTADORA|DESPACHADO)$/i;
 const COLETA = /^COLETA REALIZADA$/i;
 const ENTREGUE = /^ENTREG(UE|A REALIZADA)/i;
@@ -21,6 +21,12 @@ export function localParaIso(texto, fusoHoras) {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
+// Previsão só com data vale até o fim do dia local (entregar no próprio dia não é atraso).
+export function previsaoParaIso(texto, fusoHoras) {
+  const t = String(texto ?? '').trim();
+  return localParaIso(/^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t} 23:59:59` : t, fusoHoras);
+}
+
 // Do mais novo para o mais velho; repetidos (mesma data e rótulo) uma vez só. Empate de data mantém a ordem da API.
 export function eventosDe(order, fusoHoras) {
   const vistos = new Set();
@@ -31,7 +37,7 @@ export function eventosDe(order, fusoHoras) {
     const chave = `${em}|${rotulo}`;
     if (!rotulo || vistos.has(chave)) continue;
     vistos.add(chave);
-    saida.push({ em, estado: rotulo, mensagem: semRecebedor(rotulo) });
+    saida.push({ em, estado: semRecebedor(rotulo), mensagem: semRecebedor(rotulo) });
   }
   return saida.sort((a, b) => Date.parse(b.em ?? 0) - Date.parse(a.em ?? 0));
 }
@@ -64,7 +70,7 @@ export function linhaDaRaia(order, base, anterior, agoraIso, fusoHoras, link = n
   const coletado = coletadoDaRaia(eventos);
   const situacao = situacaoDaRaia(order, eventos, coletado);
   const sh = order.shipping ?? {};
-  const previsao = localParaIso(sh.estimated_delivery, fusoHoras);
+  const previsao = previsaoParaIso(sh.estimated_delivery, fusoHoras);
   const entregueEvento = eventos.find((e) => ENTREGUE.test(e.estado))?.em ?? null;
   const fim = situacao === 'entregue' || situacao === 'cancelado';
   return linhaCompleta({

@@ -71,7 +71,7 @@ test('linha sem dado pessoal, com fonte raia e campos do despacho', () => {
   assert.equal(l.nf_emissao, BASE.faturado);
   assert.equal(l.transportadora, 'Total Express');
   assert.equal(l.estado_rotulo, 'Em Transporte');
-  assert.equal(l.previsao, '2026-12-21T03:00:00.000Z');
+  assert.equal(l.previsao, '2026-12-22T02:59:59.000Z');
   assert.equal(l.link, 'https://status.ondeestameupedido.com/tracking/x');
   assert.equal(l.ultimo_evento, 'PROCESSAMENTO NA FILIAL');
   assert.equal(l.encontrado, 1);
@@ -86,11 +86,24 @@ test('link só https; sem link novo, mantém o anterior', () => {
 test('previsão original: a primeira vista fica', () => {
   const l = linha(TRANSFERENCIA, { previsao_original: '2026-12-20T03:00:00.000Z', link: null });
   assert.equal(l.previsao_original, '2026-12-20T03:00:00.000Z');
-  assert.equal(l.previsao, '2026-12-21T03:00:00.000Z');
-  assert.equal(linha(TRANSFERENCIA).previsao_original, '2026-12-21T03:00:00.000Z');
+  assert.equal(l.previsao, '2026-12-22T02:59:59.000Z');
+  assert.equal(linha(TRANSFERENCIA).previsao_original, '2026-12-22T02:59:59.000Z');
 });
 
 test('finalizado anterior é mantido (a limpeza de 30 dias conta dele)', () => {
   const l = linha(ENTREGUE, { previsao_original: null, link: null, finalizado: '2026-12-01T00:00:00.000Z' });
   assert.equal(l.finalizado, '2026-12-01T00:00:00.000Z');
+});
+
+test('previsão só com data vale até o fim do dia local (entregar no dia não é atraso)', () => {
+  const l = linha(TRANSFERENCIA);
+  assert.equal(l.previsao, '2026-12-22T02:59:59.000Z');
+  assert.equal(l.previsao_original, '2026-12-22T02:59:59.000Z');
+});
+
+test('histórico: estado também passa por semRecebedor', () => {
+  const o = structuredClone(TRANSFERENCIA);
+  o.shipping.status.push({ code: '999', date: '2026-12-10 10:00:00', label: 'ENTREGUE - RECEBIDO POR Zeferino RG 123' });
+  const texto = linha(o).historico;
+  assert.ok(!texto.includes('Zeferino'), texto);
 });
