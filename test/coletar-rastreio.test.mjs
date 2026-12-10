@@ -242,3 +242,17 @@ test('pedido já encontrado que some da Intelipost mantém os dados; só atualiz
   assert.equal(depois.historico, antes.historico);
   assert.equal(depois.consultado, iso(AGORA));
 });
+
+test('linha de outra fonte (Raia) não é consultada na Intelipost nem regravada', async () => {
+  const db = await criarD1Falso();
+  const antigo = iso(AGORA - 5 * HORA);
+  db.exec(`INSERT INTO rastreio (pedido_id, numero_mkt, situacao, encontrado, consultado, atualizado, nf_emissao, fonte, transportadora)
+    VALUES ('RDM-1-01', 'RDM-1', 'transito', 1, '${antigo}', '${antigo}', '${iso(AGORA - DIA)}', 'raia', 'Total Express')`);
+  const { deps, intelipost } = await montar({ db, pedidos: [faturado('RDM-1-01', { afiliado: 'RDM', salesChannel: '2' })], mapa: { 'RDM-1-01': true } });
+  await rodar(deps);
+  assert.ok(!intelipost.chamadas.some((c) => c[0] === 'RDM-1-01'));
+  const [l] = await linhas(db);
+  assert.equal(l.fonte, 'raia');
+  assert.equal(l.transportadora, 'Total Express');
+  assert.equal(l.atualizado, antigo);
+});
