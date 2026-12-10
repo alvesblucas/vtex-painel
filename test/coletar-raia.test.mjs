@@ -188,3 +188,12 @@ test('limpeza própria: Raia finalizada há 30+ dias e aberta com NF de 60+ dias
   await rodar(deps);
   assert.deepEqual((await linhas(db)).map((l) => l.pedido_id), ['RDM-N-01', 'S-01']);
 });
+
+test('pedido RDM sem sufixo na VTEX (RDM-<n>, como em produção) também liga', async () => {
+  const { db, deps } = await montar({ porStatus: { 5: [TRANSF] }, despacho: [['RDM-261208696461']] });
+  const r = await rodar(deps);
+  const [l] = await linhas(db);
+  assert.equal(l?.pedido_id, 'RDM-261208696461');
+  assert.equal(l.numero_mkt, 'RDM-261208696461');
+  assert.equal(r.semLigacao, 0);
+});
