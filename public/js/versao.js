@@ -1,2 +1,2 @@
 // Versão do produto mostrada no rodapé. Um teste garante que é igual à do package.json.
-export const VERSAO = '0.15.1';
+export const VERSAO = '0.16.0';

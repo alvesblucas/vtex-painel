@@ -90,6 +90,7 @@ function validarDespacho(despacho, afiliados, erros) {
 
 // Status do Portal RD lidos por padrão: aguardando etiqueta/coleta, em transporte, entregue e os três cancelados.
 const RAIA_STATUS_PADRAO = [50, 53, 5, 6, 96, 97, 98];
+const AMAZON_MARKETPLACE_PADRAO = 'A2Q3Y263D00KWC'; // Brasil
 
 export function validarConfig(obj) {
   const erros = [];
@@ -127,6 +128,11 @@ export function validarConfig(obj) {
     erros.push('rastreio.raia: { prefixo: código do afiliado (ex.: RDM), status: lista de códigos inteiros (opcional) }');
   }
 
+  const amazon = ehObjeto(o.rastreio) ? o.rastreio.amazon : undefined;
+  if (amazon !== undefined && (!ehObjeto(amazon) || (amazon.marketplaceId !== undefined && (typeof amazon.marketplaceId !== 'string' || !/^[A-Z0-9]+$/.test(amazon.marketplaceId))))) {
+    erros.push('rastreio.amazon: { marketplaceId: código do marketplace (opcional, padrão A2Q3Y263D00KWC) }');
+  }
+
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
   const config = {
@@ -151,6 +157,7 @@ export function validarConfig(obj) {
   if (o.rastreio !== undefined) {
     config.rastreio = { semIntelipost: [...(o.rastreio.semIntelipost ?? [])] };
     if (raia !== undefined) config.rastreio.raia = { prefixo: raia.prefixo, status: [...(raia.status ?? RAIA_STATUS_PADRAO)] };
+    if (amazon !== undefined) config.rastreio.amazon = { marketplaceId: amazon.marketplaceId ?? AMAZON_MARKETPLACE_PADRAO };
   }
   return config;
 }
