@@ -206,8 +206,9 @@ gravado na tabela `rastreio` com `fonte = 'amazon'`.
 Cada rodada:
 - faz a busca em lote dos pedidos atualizados desde a última coleta boa, com 2 h de margem e no máximo 3 dias para
   trás. Se o orçamento de 60 s acabar, grava o que veio e a janela não avança;
-- confere um a um até 20 pedidos: primeiro os aguardando com prazo hoje ou antes, depois os faturados sem linha,
-  depois os em trânsito sem consulta há 24 h.
+- confere um a um até 20 pedidos faturados nos últimos 45 dias: primeiro os aguardando com prazo nos últimos 7 dias
+  (o de hoje primeiro), depois os faturados sem linha, depois os em trânsito, saiu ou problema sem consulta há 24 h.
+  Se o lote falhar, a conferência roda mesmo assim.
 
 "Coletado" = o primeiro estado do pacote posterior à coleta. A hora é estimada: o `lastUpdatedTime` quando o pacote
 acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real.

@@ -118,3 +118,11 @@ test('transportadora diferente de AMZBR aparece como veio', () => {
 test('linha não tem campo de dado pessoal', () => {
   assert.deepEqual(Object.keys(linhaDaAmazon(ped(1), BASE, null, AGORA)).sort(), [...COLUNAS].sort());
 });
+
+test('mudança descoberta pela conferência não fica antes da consulta anterior', () => {
+  const o = ped(1); o.packages[0].packageStatus = { status: 'IN_TRANSIT', detailedStatus: 'PICKED_UP' }; // lastUpdatedTime 10:56
+  const anterior = { estado: 'PENDING_PICK_UP', consultado: '2026-12-10T14:00:00.000Z', historico: '[]' };
+  const l = linhaDaAmazon(o, BASE, anterior, AGORA);
+  assert.equal(l.coletado_em, '2026-12-10T14:00:00.000Z');
+  assert.equal(l.ultimo_evento_em, '2026-12-10T14:00:00.000Z');
+});

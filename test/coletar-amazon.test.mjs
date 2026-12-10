@@ -38,7 +38,7 @@ async function montar({ despacho = [], anteriores = [], ultimoOk = null, db, ...
   db ??= await criarD1Falso();
   for (const [orderId, d = {}] of despacho) {
     db.exec(`INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado)
-      VALUES ('${pid(orderId)}', 'Amazon', '2026-12-09', '2026-12-09T10:00:00.000Z', '2026-12-09T10:00:00.000Z',
+      VALUES ('${pid(orderId)}', 'Amazon', '${d.dia ?? '2026-12-09'}', '2026-12-09T10:00:00.000Z', '2026-12-09T10:00:00.000Z',
       ${d.prazo === null ? 'NULL' : `'${d.prazo ?? '2026-12-11T02:59:59.000Z'}'`}, 'marketplace', '${d.faturado ?? '2026-12-10T10:51:15.636Z'}')`);
   }
   for (const a of anteriores) {
@@ -131,7 +131,7 @@ test('confere no máximo 20, na ordem de prioridade', async () => {
   await rodar(m.deps);
   const c = pedidosConferidos(m.amazon);
   assert.equal(c.length, 20);
-  assert.deepEqual(c, [...vencidos].reverse().slice(0, 20)); // prazo mais antigo primeiro
+  assert.deepEqual(c, vencidos.slice(0, 20)); // prazo mais recente primeiro
 
   const v15 = vencidos.slice(0, 15);
   const novos = ids(10, '703-0000000-00000');
@@ -170,9 +170,17 @@ test('lote incompleto grava o parcial e não avança a janela', async () => {
   assert.match(logs.at(-1), /lote incompleto/);
 });
 
-test('falha não vaza segredo', async () => {
-  const { db, deps } = await montar({ falha: 'GET falhou com segredo-xyz no meio' });
-  await assert.rejects(rodar(deps, ['segredo-xyz']));
+test('falha no lote não vaza segredo e não derruba a conferência', async () => {
+  const { db, deps, amazon } = await montar({
+    falha: 'GET falhou com segredo-xyz no meio',
+    despacho: [[id(1)]],
+    anteriores: [{ pedido_id: pid(id(1)), situacao: 'aguardando', consultado: iso(AGORA - 2 * H) }],
+    individuais: { [id(1)]: comEstado(ped(1), 'PICKED_UP') },
+  });
+  const r = await rodar(deps, ['segredo-xyz']);
+  assert.equal(r.incompleto, true);
+  assert.deepEqual(pedidosConferidos(amazon), [id(1)]);
+  assert.equal((await linhas(db))[0].situacao, 'transito');
   const [c] = await db.prepare("SELECT ok, erro FROM coletas WHERE fonte = 'amazon'").all().then((x) => x.results);
   assert.equal(c.ok, 0);
   assert.ok(!c.erro.includes('segredo-xyz'));
@@ -202,4 +210,28 @@ test('mantém coletado_em entre rodadas', async () => {
   assert.equal(l2.coletado_em, '2026-12-09T18:18:00.265Z');
   assert.equal(l2.situacao, 'saiu');
   assert.equal(JSON.parse(l2.historico).length, 2);
+});
+
+test('ignora despacho com mais de 45 dias', async () => {
+  const { deps, amazon } = await montar({ despacho: [[id(1), { dia: '2026-10-01' }], [id(2)]] });
+  await rodar(deps);
+  assert.deepEqual(pedidosConferidos(amazon), [id(2)]);
+});
+
+test('vencido com prazo de mais de 7 dias não é conferido; o de hoje vem primeiro', async () => {
+  const { deps, amazon } = await montar({
+    despacho: [[id(1), { prazo: '2026-12-01T02:59:59.000Z' }], [id(2), { prazo: '2026-12-08T02:59:59.000Z' }], [id(3)]],
+    anteriores: [1, 2, 3].map((n) => ({ pedido_id: pid(id(n)), situacao: 'aguardando', consultado: iso(AGORA - 2 * H) })),
+  });
+  await rodar(deps);
+  assert.deepEqual(pedidosConferidos(amazon), [id(3), id(2)]);
+});
+
+test('reconsulta problema parado há 24 h', async () => {
+  const { deps, amazon } = await montar({
+    despacho: [[id(6)]],
+    anteriores: [{ pedido_id: pid(id(6)), situacao: 'problema', estado: 'LOST', consultado: iso(AGORA - 25 * H), coletado_em: '2026-12-09T18:18:00.265Z' }],
+  });
+  await rodar(deps);
+  assert.deepEqual(pedidosConferidos(amazon), [id(6)]);
 });

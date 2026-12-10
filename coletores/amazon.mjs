@@ -98,6 +98,7 @@ export function criarAmazon({ clientId, clientSecret, refreshToken, marketplaceI
           corpo = await get(`/orders/2026-01-01/orders?${q}`, limite);
         } catch (e) {
           if (e.esgotado) throw esgotado(saida);
+          e.parcial = saida; // as páginas já lidas valem por si
           throw e;
         }
         for (const o of corpo?.orders ?? []) if (o?.orderId) saida.push(o);

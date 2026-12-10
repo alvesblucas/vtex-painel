@@ -18,6 +18,8 @@ const DIA_MS = 24 * H;
 const MARGEM_MS = 2 * H; // a janela do lote volta 2 h antes da última coleta boa
 const JANELA_MAX_MS = 3 * DIA_MS;
 const CONFERIR_MAX = 20; // getOrder por rodada
+const DESPACHO_DIAS = 45; // faturados mais antigos não são acompanhados (a linha já teria sido limpa)
+const VENCIDO_DIAS = 7; // aguardando com prazo nos últimos 7 dias (a janela da tela do despacho)
 const RECONFERIR_AGUARDANDO_MS = H;
 const RECONFERIR_TRANSITO_MS = DIA_MS;
 const FINALIZADO_DIAS = 30; // mesmas regras de limpeza da Intelipost e da Raia
@@ -45,19 +47,24 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
     const desde = iso(Number.isFinite(ultimoOk) ? Math.max(ultimoOk - MARGEM_MS, agoraMs - JANELA_MAX_MS) : agoraMs - JANELA_MAX_MS);
     const pedidos = new Map();
     let incompleto = false;
+    let erroLote = null;
     try {
       for (const o of await amazon.buscar(desde, { prazoMs: restante() })) pedidos.set(o.orderId, o);
     } catch (e) {
-      if (!e.esgotado) throw e;
-      // Orçamento acabou: grava o que já veio; a janela não avança (coleta registrada como incompleta).
+      // Orçamento acabou ou o lote falhou: grava o que já veio e segue para a conferência individual (a rede de
+      // segurança do alerta). A janela não avança (coleta registrada como incompleta).
       for (const o of e.parcial ?? []) pedidos.set(o.orderId, o);
       incompleto = true;
+      if (!e.esgotado) {
+        erroLote = limpar(e).split('\n')[0].slice(0, 200);
+        log(`Aviso: lote da Amazon falhou (${erroLote}); seguindo com a conferência individual.`);
+      }
     }
     const noLote = pedidos.size;
 
     // 2) Despacho (só faturados) e linhas já gravadas.
     const despacho = new Map();
-    for (const d of await d1.consulta("SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE pedido_id LIKE 'MZN-%'")) {
+    for (const d of await d1.consulta(`SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE pedido_id LIKE 'MZN-%' AND dia >= ${sqlValor(diaLocal(agoraMs - DESPACHO_DIAS * DIA_MS, fuso))}`)) {
       const m = ID.exec(d.pedido_id);
       if (m) despacho.set(m[1], d);
     }
@@ -67,6 +74,7 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
 
     // 3) Conferência individual (o que o lote não trouxe), por prioridade, até 20.
     const hoje = diaLocal(agoraMs, fuso);
+    const desdeVencido = diaLocal(agoraMs - VENCIDO_DIAS * DIA_MS, fuso);
     const consultadoAntesDe = (a, ms) => !(Date.parse(a.consultado ?? '') > agoraMs - ms);
     const vencidos = [];
     const novos = [];
@@ -78,13 +86,15 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
         novos.push([orderId, d.faturado]);
       } else if (a.situacao === 'aguardando') {
         const ref = d.prazo ?? d.faturado;
-        if (diaLocal(Date.parse(ref), fuso) <= hoje && consultadoAntesDe(a, RECONFERIR_AGUARDANDO_MS)) vencidos.push([orderId, ref]);
-      } else if ((a.situacao === 'transito' || a.situacao === 'saiu') && consultadoAntesDe(a, RECONFERIR_TRANSITO_MS)) {
+        const dia = diaLocal(Date.parse(ref), fuso);
+        if (dia <= hoje && dia >= desdeVencido && consultadoAntesDe(a, RECONFERIR_AGUARDANDO_MS)) vencidos.push([orderId, ref]);
+      } else if (['transito', 'saiu', 'problema'].includes(a.situacao) && consultadoAntesDe(a, RECONFERIR_TRANSITO_MS)) {
         parados.push([orderId, a.consultado ?? '']);
       }
     }
     const porChave = (x, y) => String(x[1]).localeCompare(String(y[1]));
-    const fila = [...vencidos.sort(porChave), ...novos.sort(porChave), ...parados.sort(porChave)].slice(0, CONFERIR_MAX);
+    // Vencidos: o prazo mais recente primeiro (o de hoje vira "Não coletado" à meia-noite).
+    const fila = [...vencidos.sort((x, y) => porChave(y, x)), ...novos.sort(porChave), ...parados.sort(porChave)].slice(0, CONFERIR_MAX);
     let conferidos = 0;
     for (const [orderId] of fila) {
       if (restante() <= 0) break;
@@ -118,10 +128,10 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
     await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
     const ms = relogio() - inicio;
     await registrarColeta(d1, incompleto
-      ? { fonte: 'amazon', quando, ok: 0, registros: linhas.length, erro: 'lote incompleto (orçamento esgotado); o resto na próxima' }
+      ? { fonte: 'amazon', quando, ok: 0, registros: linhas.length, erro: erroLote ? `lote falhou: ${erroLote}` : 'lote incompleto (orçamento esgotado); o resto na próxima' }
       : { fonte: 'amazon', quando, ok: 1, registros: linhas.length, erro: null });
     const resumo = { lote: noLote, conferidos, gravados: linhas.length, semLigacao, ms, incompleto };
-    log(`Amazon: ${noLote} no lote, ${conferidos} conferidos, ${linhas.length} gravados, ${semLigacao} sem ligação, ${Math.round(ms / 1000)} s${incompleto ? ' (lote incompleto: orçamento esgotado, o resto na próxima)' : ''}`);
+    log(`Amazon: ${noLote} no lote, ${conferidos} conferidos, ${linhas.length} gravados, ${semLigacao} sem ligação, ${Math.round(ms / 1000)} s${incompleto ? (erroLote ? ' (lote falhou: o resto na próxima)' : ' (lote incompleto: orçamento esgotado, o resto na próxima)') : ''}`);
     return resumo;
   } catch (e) {
     try {

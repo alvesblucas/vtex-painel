@@ -72,8 +72,14 @@ export function linhaDaAmazon(order, base, anterior, agoraIso) {
   const { estado, situacao, pacote } = estadoDoPedido(order);
   const rotulo = ROTULOS[estado] ?? estado;
   const lu = order?.lastUpdatedTime;
-  const mudou = lu && Date.parse(lu) <= Date.parse(agoraIso) ? lu : agoraIso;
   const mudouEstado = estado !== anterior?.estado;
+  // Quando a mudança foi vista: o lastUpdatedTime do pedido, mas nunca antes da consulta anterior (que ainda via o
+  // estado antigo: a conferência individual pode achar a mudança sem que o pedido tenha sido "atualizado") nem
+  // depois de agora.
+  const agoraMs = Date.parse(agoraIso);
+  const candidatos = [Date.parse(lu ?? ''), Date.parse(anterior?.consultado ?? '')].filter(Number.isFinite);
+  const mudouMs = Math.min(candidatos.length ? Math.max(...candidatos) : agoraMs, agoraMs);
+  const mudou = mudouMs === Date.parse(lu ?? '') ? lu : new Date(mudouMs).toISOString();
 
   let historico = lerHistorico(anterior?.historico);
   if (mudouEstado) historico = [{ em: mudou, estado, mensagem: rotulo }, ...historico].slice(0, HISTORICO_MAX);

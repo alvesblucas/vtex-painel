@@ -116,3 +116,12 @@ test('timeout sem URL na mensagem', async () => {
     return true;
   });
 });
+
+test('erro depois da 1ª página leva o parcial', async () => {
+  const { amazon } = nova([TOKEN(), resposta(200, { orders: [{ orderId: 'a' }], pagination: { nextToken: 'T1' } }), resposta(500, {}), resposta(500, {}), resposta(500, {})]);
+  await assert.rejects(amazon.buscar('2026-12-10T00:00:00.000Z'), (e) => {
+    assert.match(e.message, /-> 500/);
+    assert.deepEqual(e.parcial.map((o) => o.orderId), ['a']);
+    return true;
+  });
+});
