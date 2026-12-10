@@ -117,3 +117,15 @@ test('rastreio.semIntelipost: lista de códigos preservada; outro tipo -> erro',
   delete o.rastreio;
   assert.equal(validarConfig(o).rastreio, undefined);
 });
+
+test('rastreio.raia: prefixo e status padrão; inválido -> erro', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: ['RDM'], raia: { prefixo: 'RDM' } };
+  assert.deepEqual(validarConfig(o).rastreio, { semIntelipost: ['RDM'], raia: { prefixo: 'RDM', status: [50, 53, 5, 6, 96, 97, 98] } });
+  o.rastreio.raia = { prefixo: 'RDM', status: [5, 6] };
+  assert.deepEqual(validarConfig(o).rastreio.raia, { prefixo: 'RDM', status: [5, 6] });
+  for (const raia of [{ prefixo: '' }, { prefixo: 'R D' }, { prefixo: 'RDM', status: ['5'] }, { prefixo: 'RDM', status: [] }, 'RDM']) {
+    o.rastreio.raia = raia;
+    assert.throws(() => validarConfig(o), /rastreio\.raia/);
+  }
+});
