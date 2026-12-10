@@ -88,6 +88,9 @@ function validarDespacho(despacho, afiliados, erros) {
   }
 }
 
+// Status do Portal RD lidos por padrão: aguardando etiqueta/coleta, em transporte, entregue e os três cancelados.
+const RAIA_STATUS_PADRAO = [50, 53, 5, 6, 96, 97, 98];
+
 export function validarConfig(obj) {
   const erros = [];
   const o = ehObjeto(obj) ? obj : {};
@@ -118,6 +121,11 @@ export function validarConfig(obj) {
     && (!Array.isArray(o.rastreio.semIntelipost) || !o.rastreio.semIntelipost.every((x) => typeof x === 'string'))))) {
     erros.push('rastreio.semIntelipost: deve ser lista de códigos de afiliado');
   }
+  const raia = ehObjeto(o.rastreio) ? o.rastreio.raia : undefined;
+  if (raia !== undefined && (!ehObjeto(raia) || typeof raia.prefixo !== 'string' || !/^[A-Za-z0-9]+$/.test(raia.prefixo)
+    || (raia.status !== undefined && (!Array.isArray(raia.status) || !raia.status.length || !raia.status.every(Number.isInteger))))) {
+    erros.push('rastreio.raia: { prefixo: código do afiliado (ex.: RDM), status: lista de códigos inteiros (opcional) }');
+  }
 
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
@@ -140,7 +148,10 @@ export function validarConfig(obj) {
   if (o.agenda !== undefined) config.agenda = structuredClone(o.agenda);
   if (o.dominioPermitido !== undefined) config.dominioPermitido = o.dominioPermitido;
   if (o.estoque !== undefined) config.estoque = { host: o.estoque.host.replace(/\/$/, '') };
-  if (o.rastreio !== undefined) config.rastreio = { semIntelipost: [...(o.rastreio.semIntelipost ?? [])] };
+  if (o.rastreio !== undefined) {
+    config.rastreio = { semIntelipost: [...(o.rastreio.semIntelipost ?? [])] };
+    if (raia !== undefined) config.rastreio.raia = { prefixo: raia.prefixo, status: [...(raia.status ?? RAIA_STATUS_PADRAO)] };
+  }
   return config;
 }
 

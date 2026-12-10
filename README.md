@@ -181,6 +181,20 @@ de 30 s; o que não couber fica para a próxima. Marketplaces que não passam pe
 `"rastreio": { "semIntelipost": ["MZN"] }`. Aba **Pedidos → Rastreio**: busca por pedido ou NF, cartões e a lista
 "Aguardando coleta". Rode junto com o despacho (a cada 30 min no expediente).
 
+### Rastreio da Raia (Portal RD / Conecta Lá)
+
+`coletores/coletar-raia.mjs --config <arquivo>` lê a lista de pedidos do Portal RD **só com GET**
+(`RAIA_EMAIL`, `RAIA_API_KEY` = "Chave de Integração - API" e `RAIA_STORE_KEY` = "Código" da loja, no Perfil do
+portal; `RAIA_BASE` opcional). O histórico da transportadora já vem na lista. Cada pedido é ligado ao faturado do
+despacho pelo número (`RDM-<n>` → `RDM-<n>-01`, só com exatamente um) e gravado na tabela `rastreio` com
+`fonte = 'raia'`, **sem dado pessoal**. "Coletado" = evento COLETA REALIZADA ou o 1º evento depois da etiqueta.
+Ligue com `"rastreio": { "semIntelipost": ["RDM"], "raia": { "prefixo": "RDM" } }` (`status` opcional, padrão
+`[50, 53, 5, 6, 96, 97, 98]`). Pedidos em aberto são acompanhados por 45 dias; entregues e cancelados, por 20.
+Cada rodada tem orçamento de 60 s (timeout de 10 s e até 3 tentativas por GET): se acabar, grava o que já veio e o
+resto entra na próxima. Link de rastreio (`GET /Tracking`) só depois da coleta, até 30 por rodada. A limpeza das
+linhas da Raia (finalizadas há 30 dias, abertas há 60) é feita pelo próprio coletor. Rode depois do rastreio da
+Intelipost; a coleta `raia` aparece em `coletas`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):

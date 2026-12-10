@@ -120,8 +120,8 @@ export function entregueComAtraso(linha) {
 // Colunas da tabela rastreio, na ordem do upsert (todas as linhas de um upsert têm de ter as mesmas colunas).
 export const COLUNAS = ['pedido_id', 'numero_mkt', 'canal', 'nf', 'nf_emissao', 'transportadora', 'metodo', 'estado',
   'estado_rotulo', 'situacao', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'previsao_original', 'entregue_em', 'link',
-  'comprovante', 'historico', 'encontrado', 'consultado', 'finalizado', 'atualizado', 'coletado_em'];
-export const linhaCompleta = (parcial) => Object.fromEntries(COLUNAS.map((c) => [c, parcial[c] ?? null]));
+  'comprovante', 'historico', 'encontrado', 'consultado', 'finalizado', 'atualizado', 'coletado_em', 'fonte'];
+export const linhaCompleta = (parcial) => ({ ...Object.fromEntries(COLUNAS.map((c) => [c, parcial[c] ?? null])), fonte: parcial.fonte ?? 'intelipost' });
 
 export const LIMITE_DIAS = 45;
 export const FORA_DIAS = 2;

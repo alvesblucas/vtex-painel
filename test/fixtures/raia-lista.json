@@ -1,0 +1,335 @@
+{
+ "result": {
+  "error": false,
+  "pages_count": 1,
+  "data": [
+   {
+    "order": {
+     "code": 1001,
+     "marketplace_number": "261208000001",
+     "status": {
+      "code": 53,
+      "label": "Aguardando Coleta / Envio"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": null,
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   },
+   {
+    "order": {
+     "code": 4557852,
+     "marketplace_number": "261208696461",
+     "status": {
+      "code": 5,
+      "label": "Em Transporte"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": null,
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "104",
+        "date": "2026-12-09 07:59:26",
+        "label": "PROCESSAMENTO NA FILIAL"
+       },
+       {
+        "code": "103",
+        "date": "2026-12-09 07:59:26",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "102",
+        "date": "2026-12-09 07:59:26",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   },
+   {
+    "order": {
+     "code": 1003,
+     "marketplace_number": "261208000003",
+     "status": {
+      "code": 5,
+      "label": "Em Transporte"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": null,
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "103",
+        "date": "2026-12-09 09:10:00",
+        "label": "COLETA REALIZADA"
+       },
+       {
+        "code": "102",
+        "date": "2026-12-09 07:59:26",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   },
+   {
+    "order": {
+     "code": 1004,
+     "marketplace_number": "261208000004",
+     "status": {
+      "code": 5,
+      "label": "Em Transporte"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": null,
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "103",
+        "date": "2026-12-10 07:30:00",
+        "label": "SAIU PARA ENTREGA"
+       },
+       {
+        "code": "102",
+        "date": "2026-12-09 08:00:00",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   },
+   {
+    "order": {
+     "code": 1005,
+     "marketplace_number": "261208000005",
+     "status": {
+      "code": 5,
+      "label": "Em Transporte"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": null,
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "103",
+        "date": "2026-12-10 11:00:00",
+        "label": "PROBLEMA OPERACIONAL"
+       },
+       {
+        "code": "102",
+        "date": "2026-12-09 08:00:00",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   },
+   {
+    "order": {
+     "code": 1006,
+     "marketplace_number": "261208000006",
+     "status": {
+      "code": 6,
+      "label": "Entregue"
+     },
+     "customer": {
+      "name": "Zeferino Teste",
+      "cpf_cnpj": "12345678909",
+      "email": "zeferino@exemplo.com"
+     },
+     "billing_address": {
+      "full_name": "Zeferino Teste",
+      "street": "Rua Falsa 123"
+     },
+     "shipping": {
+      "real_shipping_carrier": "Total Express",
+      "shipped_date": "2026-12-08 14:41:25",
+      "cross_docking_deadline": "2026-12-09 00:00:00",
+      "estimated_delivery": "2026-12-21",
+      "delivered_date": "2026-12-10 14:00:00",
+      "tracking_code": "-",
+      "shipping_address": {
+       "full_name": "Zeferino Teste",
+       "street": "Rua Falsa 123",
+       "phone": "21999990000"
+      },
+      "status": [
+       {
+        "code": "103",
+        "date": "2026-12-10 14:00:00",
+        "label": "ENTREGUE NO DESTINO"
+       },
+       {
+        "code": "102",
+        "date": "2026-12-09 08:00:00",
+        "label": "EM TRANSFERENCIA"
+       },
+       {
+        "code": "101",
+        "date": "2026-12-08 14:41:25",
+        "label": "DESPACHADO"
+       },
+       {
+        "code": "100",
+        "date": "2026-12-08 14:41:25",
+        "label": "CRIADO NA TRANSPORTADORA"
+       }
+      ]
+     },
+     "created_at": "2026-12-08 10:00:00"
+    }
+   }
+  ],
+  "registers_count": 6,
+  "page": 1
+ }
+}

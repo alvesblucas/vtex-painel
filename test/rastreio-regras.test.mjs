@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SITUACOES, situacaoDe, envioDoPedido, semRecebedor, linhaDoEnvio, COLUNAS, atrasado, entregueComAtraso, escolherConsultas,
+  SITUACOES, situacaoDe, envioDoPedido, semRecebedor, linhaDoEnvio, COLUNAS, atrasado, entregueComAtraso, escolherConsultas, linhaCompleta,
 } from '../coletores/rastreio-regras.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/intelipost-pedido.json', import.meta.url), 'utf8'));
@@ -167,4 +167,9 @@ test('coletado_em: todos os volumes coletados, vale a maior data; algum sem cole
   v2.shipment_order_volume_state_history_array = [{ shipment_order_volume_state: 'NEW', event_date_iso: '2026-12-08T08:00:00.000-03:00' }];
   assert.equal(linhaDoEnvio(c, BASE, AGORA_ISO).coletado_em, null);
   assert.ok(COLUNAS.includes('coletado_em'));
+});
+
+test('linhaCompleta: fonte padrão intelipost, preserva a informada', () => {
+  assert.equal(linhaCompleta({ pedido_id: 'x' }).fonte, 'intelipost');
+  assert.equal(linhaCompleta({ pedido_id: 'x', fonte: 'raia' }).fonte, 'raia');
 });

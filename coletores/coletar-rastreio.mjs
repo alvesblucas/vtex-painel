@@ -53,7 +53,9 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
   const limpar = (e) => limparErro(e, segredos);
   try {
     const semIntelipost = new Set(cfg.rastreio?.semIntelipost ?? []);
-    const linhas = await d1.consulta('SELECT pedido_id, numero_mkt, canal, nf, nf_emissao, encontrado, consultado, finalizado FROM rastreio');
+    const linhas = await d1.consulta("SELECT pedido_id, numero_mkt, canal, nf, nf_emissao, encontrado, consultado, finalizado FROM rastreio WHERE fonte = 'intelipost'");
+    // Linhas de outra fonte (Raia): a Intelipost não consulta nem regrava.
+    const deOutraFonte = new Set((await d1.consulta("SELECT pedido_id FROM rastreio WHERE fonte != 'intelipost'")).map((r) => r.pedido_id));
     const conhecidos = new Map(linhas.map((l) => [l.pedido_id, l]));
     const ignorados = new Set((await d1.consulta('SELECT pedido_id FROM rastreio_ignorados')).map((r) => r.pedido_id));
 
@@ -62,7 +64,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     const novosIgnorados = [];
     const paraAbrir = [];
     for (const o of lista) {
-      if (conhecidos.has(o.orderId) || ignorados.has(o.orderId)) continue;
+      if (conhecidos.has(o.orderId) || ignorados.has(o.orderId) || deOutraFonte.has(o.orderId)) continue;
       if (o.affiliateId && semIntelipost.has(String(o.affiliateId))) novosIgnorados.push(o.orderId);
       else paraAbrir.push(o);
     }
@@ -125,6 +127,8 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     }
     await Promise.all(Array.from({ length: paralelo }, trabalhador));
     if (erros > 0 && consultados === 0) throw new Error(`${erros} consultas à Intelipost falharam`);
+
+    for (const id of deOutraFonte) gravar.delete(id);
 
     // 3) Grava tudo numa aplicação só, com a limpeza.
     const partes = [];
