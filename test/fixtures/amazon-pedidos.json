@@ -1,0 +1,165 @@
+{
+  "orders": [
+    {
+      "orderId": "701-0000000-0000001",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-10T10:56:12.821Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "SHIPPED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      },
+      "packages": [
+        {
+          "carrier": "AMZBR",
+          "shippingService": "Std EZ National",
+          "trackingNumber": "TBR000000001",
+          "shipTime": "2026-12-10T21:00:00Z",
+          "createdTime": "2026-12-10T10:55:00.000Z",
+          "packageStatus": {
+            "status": "PENDING",
+            "detailedStatus": "PENDING_PICK_UP"
+          }
+        }
+      ]
+    },
+    {
+      "orderId": "701-0000000-0000002",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-09T18:18:00.265Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "SHIPPED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      },
+      "packages": [
+        {
+          "carrier": "AMZBR",
+          "shippingService": "Std EZ National",
+          "trackingNumber": "TBR000000002",
+          "shipTime": "2026-12-10T21:00:00Z",
+          "createdTime": "2026-12-10T10:55:00.000Z",
+          "packageStatus": {
+            "status": "IN_TRANSIT",
+            "detailedStatus": "PICKED_UP"
+          }
+        }
+      ]
+    },
+    {
+      "orderId": "701-0000000-0000003",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-10T12:00:00.000Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "SHIPPED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      },
+      "packages": [
+        {
+          "carrier": "AMZBR",
+          "shippingService": "Std EZ National",
+          "trackingNumber": "TBR000000003",
+          "shipTime": "2026-12-10T21:00:00Z",
+          "createdTime": "2026-12-10T10:55:00.000Z",
+          "packageStatus": {
+            "status": "IN_TRANSIT",
+            "detailedStatus": "OUT_FOR_DELIVERY"
+          }
+        }
+      ]
+    },
+    {
+      "orderId": "701-0000000-0000004",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-10T13:30:00.000Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "SHIPPED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      },
+      "packages": [
+        {
+          "carrier": "AMZBR",
+          "shippingService": "Std EZ National",
+          "trackingNumber": "TBR000000004",
+          "shipTime": "2026-12-10T21:00:00Z",
+          "createdTime": "2026-12-10T10:55:00.000Z",
+          "packageStatus": {
+            "status": "DELIVERED",
+            "detailedStatus": "DELIVERED"
+          }
+        }
+      ]
+    },
+    {
+      "orderId": "701-0000000-0000005",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-10T09:00:00.000Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "CANCELLED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      }
+    },
+    {
+      "orderId": "701-0000000-0000006",
+      "createdTime": "2026-12-09T19:18:37.750Z",
+      "lastUpdatedTime": "2026-12-10T11:00:00.000Z",
+      "salesChannel": {
+        "marketplaceId": "A2Q3Y263D00KWC"
+      },
+      "fulfillment": {
+        "fulfillmentStatus": "SHIPPED",
+        "fulfilledBy": "MERCHANT",
+        "deliverByWindow": {
+          "earliestDateTime": "2026-12-18T03:00:00Z",
+          "latestDateTime": "2026-12-19T02:59:59Z"
+        }
+      },
+      "packages": [
+        {
+          "carrier": "AMZBR",
+          "shippingService": "Std EZ National",
+          "trackingNumber": "TBR000000006",
+          "shipTime": "2026-12-10T21:00:00Z",
+          "createdTime": "2026-12-10T10:55:00.000Z",
+          "packageStatus": {
+            "status": "UNDELIVERABLE",
+            "detailedStatus": "LOST"
+          }
+        }
+      ]
+    }
+  ]
+}
