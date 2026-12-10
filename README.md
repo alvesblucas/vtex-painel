@@ -186,7 +186,7 @@ de 30 s; o que não couber fica para a próxima. Marketplaces que não passam pe
 `coletores/coletar-raia.mjs --config <arquivo>` lê a lista de pedidos do Portal RD **só com GET**
 (`RAIA_EMAIL`, `RAIA_API_KEY` = "Chave de Integração - API" e `RAIA_STORE_KEY` = "Código" da loja, no Perfil do
 portal; `RAIA_BASE` opcional). O histórico da transportadora já vem na lista. Cada pedido é ligado ao faturado do
-despacho pelo número (`RDM-<n>` → `RDM-<n>-01`, só com exatamente um) e gravado na tabela `rastreio` com
+despacho pelo número (`RDM-<n>`, com ou sem sufixo `-01`, só com exatamente um) e gravado na tabela `rastreio` com
 `fonte = 'raia'`, **sem dado pessoal**. "Coletado" = evento COLETA REALIZADA ou o 1º evento depois da etiqueta.
 Ligue com `"rastreio": { "semIntelipost": ["RDM"], "raia": { "prefixo": "RDM" } }` (`status` opcional, padrão
 `[50, 53, 5, 6, 96, 97, 98]`). Pedidos em aberto são acompanhados por 45 dias; entregues e cancelados, por 20.
