@@ -129,3 +129,17 @@ test('rastreio.raia: prefixo e status padrão; inválido -> erro', () => {
     assert.throws(() => validarConfig(o), /rastreio\.raia/);
   }
 });
+
+test('rastreio.amazon: marketplaceId padrão, próprio, inválido e ausente', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: ['MZN'], amazon: {} };
+  assert.deepEqual(validarConfig(o).rastreio.amazon, { marketplaceId: 'A2Q3Y263D00KWC' });
+  o.rastreio.amazon = { marketplaceId: 'ATVPDKIKX0DER' };
+  assert.deepEqual(validarConfig(o).rastreio.amazon, { marketplaceId: 'ATVPDKIKX0DER' });
+  for (const amazon of ['x', { marketplaceId: 3 }, { marketplaceId: 'a b' }]) {
+    o.rastreio.amazon = amazon;
+    assert.throws(() => validarConfig(o), /rastreio\.amazon:/);
+  }
+  delete o.rastreio.amazon;
+  assert.equal('amazon' in validarConfig(o).rastreio, false);
+});
