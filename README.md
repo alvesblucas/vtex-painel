@@ -195,6 +195,26 @@ resto entra na próxima. Link de rastreio (`GET /Tracking`) só depois da coleta
 linhas da Raia (finalizadas há 30 dias, abertas há 60) é feita pelo próprio coletor. Rode depois do rastreio da
 Intelipost; a coleta `raia` aparece em `coletas`.
 
+### Rastreio da Amazon (DBA)
+
+`coletores/coletar-amazon.mjs --config <arquivo>` lê a SP-API da Amazon (Orders v2026-01-01) **só com GET**, com o
+aplicativo privado autorizado na conta da loja (`AMAZON_CLIENT_ID`, `AMAZON_CLIENT_SECRET` e
+`AMAZON_REFRESH_TOKEN`). A função "Inventário e rastreamento de pedidos" não dá acesso a dado pessoal, e o coletor
+nunca pede comprador nem destinatário. Cada pedido é ligado ao faturado do despacho por `MZN-<orderId>_DBA` e
+gravado na tabela `rastreio` com `fonte = 'amazon'`.
+
+Cada rodada:
+- faz a busca em lote dos pedidos atualizados desde a última coleta boa, com 2 h de margem e no máximo 3 dias para
+  trás. Se o orçamento de 60 s acabar, grava o que veio e a janela não avança;
+- confere um a um até 20 pedidos: primeiro os aguardando com prazo hoje ou antes, depois os faturados sem linha,
+  depois os em trânsito sem consulta há 24 h.
+
+"Coletado" = o primeiro estado do pacote posterior à coleta. A hora é estimada: o `lastUpdatedTime` quando o pacote
+acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real.
+
+Ligue com `"rastreio": { "semIntelipost": ["MZN", ...], "amazon": {} }` (`marketplaceId` opcional, padrão
+`A2Q3Y263D00KWC`). Rode depois da Raia; a coleta `amazon` aparece em `coletas`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):
