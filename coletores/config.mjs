@@ -133,6 +133,11 @@ export function validarConfig(obj) {
     erros.push('rastreio.amazon: { marketplaceId: código do marketplace (opcional, padrão A2Q3Y263D00KWC) }');
   }
 
+  const magalu = ehObjeto(o.rastreio) ? o.rastreio.magalu : undefined;
+  if (magalu !== undefined && (!ehObjeto(magalu) || typeof magalu.prefixo !== 'string' || !/^[A-Za-z0-9]+$/.test(magalu.prefixo))) {
+    erros.push('rastreio.magalu: { prefixo: código do afiliado (ex.: MGZ) }');
+  }
+
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
   const config = {
@@ -158,6 +163,7 @@ export function validarConfig(obj) {
     config.rastreio = { semIntelipost: [...(o.rastreio.semIntelipost ?? [])] };
     if (raia !== undefined) config.rastreio.raia = { prefixo: raia.prefixo, status: [...(raia.status ?? RAIA_STATUS_PADRAO)] };
     if (amazon !== undefined) config.rastreio.amazon = { marketplaceId: amazon.marketplaceId ?? AMAZON_MARKETPLACE_PADRAO };
+    if (magalu !== undefined) config.rastreio.magalu = { prefixo: magalu.prefixo };
   }
   return config;
 }
