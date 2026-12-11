@@ -1,0 +1,91 @@
+{
+  "entregas": [
+    {
+      "id": "d1", "code": "LU-1000000000000001-1", "status": "shipped",
+      "order": { "code": "1000000000000001", "channel": { "extras": { "alias": "Magazine Luiza" } } },
+      "purchased_at": "2026-12-10T19:26:12Z", "approved_at": "2026-12-10T19:30:20Z",
+      "invoiced_at": "2026-12-11T12:52:54Z", "shipped_at": "2026-12-11T13:10:27Z",
+      "invoices": [{ "key": "33261232561144000456550500004043541681751710", "issued_at": "2026-12-11T12:47:44Z" }],
+      "tracking_url": "https://rastreio.magalog.com.br/?code_id=MLG000000000001",
+      "shipping": {
+        "handling_time": { "value": 0, "limit_date": "2026-12-11" },
+        "deadline": { "value": 5, "precision": "days", "workday": true, "limit_date": "2026-12-17" },
+        "logistic_network": { "id": "direta", "description": "Malha direta" },
+        "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "is_mle": true, "shipping_type": "Agência Magalu" } }
+      }
+    },
+    {
+      "id": "d2", "code": "LU-1000000000000002-1", "status": "invoiced",
+      "order": { "code": "1000000000000002" },
+      "purchased_at": "2026-12-11T12:00:00Z", "invoiced_at": "2026-12-11T13:00:00Z",
+      "shipping": { "deadline": { "limit_date": "2026-12-18" }, "logistic_network": { "description": "Malha direta" },
+        "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "shipping_type": "Agência Magalu" } } }
+    },
+    {
+      "id": "d3", "code": "LU-1000000000000003-1", "status": "shipped",
+      "order": { "code": "1000000000000003" },
+      "purchased_at": "2026-12-11T12:27:50Z", "invoiced_at": "2026-12-11T13:59:22Z", "shipped_at": "2026-12-11T15:23:44Z",
+      "tracking_url": "https://rastreio.magalog.com.br/?code_id=MLG000000000003",
+      "shipping": { "deadline": { "limit_date": "2026-12-17" }, "logistic_network": { "description": "Malha direta" },
+        "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "shipping_type": "Agência Magalu" } } }
+    },
+    {
+      "id": "d4a", "code": "LU-1000000000000004-1", "status": "shipped",
+      "order": { "code": "1000000000000004" },
+      "purchased_at": "2026-12-11T11:00:00Z", "invoiced_at": "2026-12-11T13:00:00Z", "shipped_at": "2026-12-11T15:00:00Z",
+      "shipping": { "deadline": { "limit_date": "2026-12-17" }, "logistic_network": { "description": "Malha direta" },
+        "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "shipping_type": "Agência Magalu" } } }
+    },
+    {
+      "id": "d4b", "code": "LU-1000000000000004-2", "status": "invoiced",
+      "order": { "code": "1000000000000004" },
+      "purchased_at": "2026-12-11T11:00:00Z", "invoiced_at": "2026-12-11T13:00:00Z",
+      "shipping": { "deadline": { "limit_date": "2026-12-17" }, "logistic_network": { "description": "Malha direta" },
+        "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "shipping_type": "Agência Magalu" } } }
+    },
+    {
+      "id": "d5", "code": "LU-1000000000000005-1", "status": "cancelled",
+      "order": { "code": "1000000000000005" },
+      "purchased_at": "2026-12-10T17:53:42Z",
+      "shipping": { "provider": { "id": "magalog", "description": "Magalu Entregas", "extras": { "shipping_type": "Agência Magalu" } } }
+    }
+  ],
+  "historicos": {
+    "d1": [
+      { "description": "Seu produto já esta com a transportadora responsável pela entrega : )", "created_at": "2026-12-11T17:13:44Z" },
+      { "description": "O seu produto já foi coletado na loja parceira!", "created_at": "2026-12-11T17:11:49Z" },
+      { "description": "Pedido na loja pronto para coleta do transportador", "created_at": "2026-12-11T13:10:27Z" },
+      { "description": "Pedido Recebido em Loja", "created_at": "2026-12-11T13:10:27Z" },
+      { "description": "Foi realizada a emissão da etiqueta de postagem disponibilizar ao transportador", "created_at": "2026-12-11T12:57:49Z" },
+      { "description": "Nota fiscal emitida", "created_at": "2026-12-11T12:52:57.143000Z" },
+      { "description": "Pagamento Aprovado", "created_at": "2026-12-10T19:30:20Z" }
+    ],
+    "d2": [
+      { "description": "Foi realizada a emissão da etiqueta de postagem disponibilizar ao transportador", "created_at": "2026-12-11T13:05:00Z" },
+      { "description": "Nota fiscal emitida", "created_at": "2026-12-11T13:00:00Z" },
+      { "description": "Pagamento Aprovado", "created_at": "2026-12-11T12:05:00Z" }
+    ],
+    "d3": [
+      { "description": "Pedido na loja pronto para coleta do transportador", "created_at": "2026-12-11T15:23:44Z" },
+      { "description": "Pedido Recebido em Loja", "created_at": "2026-12-11T15:23:44Z" },
+      { "description": "Foi realizada a emissão da etiqueta de postagem disponibilizar ao transportador", "created_at": "2026-12-11T14:17:14Z" },
+      { "description": "Nota fiscal emitida", "created_at": "2026-12-11T13:59:34.698000Z" },
+      { "description": "Pagamento Aprovado", "created_at": "2026-12-11T12:35:25Z" }
+    ],
+    "d4a": [
+      { "description": "Pedido Recebido em Loja", "created_at": "2026-12-11T15:00:00Z" },
+      { "description": "Nota fiscal emitida", "created_at": "2026-12-11T13:00:00Z" }
+    ],
+    "d4b": [
+      { "description": "Foi realizada a emissão da etiqueta de postagem disponibilizar ao transportador", "created_at": "2026-12-11T13:05:00Z" },
+      { "description": "Nota fiscal emitida", "created_at": "2026-12-11T13:00:00Z" }
+    ],
+    "d5": [
+      { "description": "Pagamento Aprovado", "created_at": "2026-12-10T17:55:00Z" }
+    ],
+    "d1x": [
+      { "description": "Objeto em rota misteriosa", "created_at": "2026-12-12T10:00:00Z" },
+      { "description": "Pedido Recebido em Loja", "created_at": "2026-12-11T13:10:27Z" }
+    ]
+  }
+}
