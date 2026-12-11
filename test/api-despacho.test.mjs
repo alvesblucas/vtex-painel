@@ -67,7 +67,7 @@ test('lista ordena sem regra primeiro e depois por prazo; contagem por situaçã
   assert.deepEqual(ordem.slice(1), ['p1', 'p5', 'p3', 'p2']);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').chegou_atrasado, true);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p4').chegou_atrasado, false);
-  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0, coletado: 0, nao_coletado: 0 };
+  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0 };
   for (const [id, ms] of Object.entries(prazos)) {
     const s = ms === null ? 'sem_regra' : situacao(iso(ms), agora, -3);
     assert.equal(corpo.pedidos.find((p) => p.pedido_id === id).situacao, s);
@@ -178,4 +178,50 @@ test('faturados cruzam com o rastreio: coletado, não coletado depois do prazo, 
   assert.equal(corpo.contagem.faturado, 2);
   assert.equal(corpo.contagem.coletado, 1);
   assert.equal(corpo.contagem.nao_coletado, 1);
+});
+
+test('Magalu: agência e retirada na lista, na ordem e na contagem; sem coleta recente vira "sem dado"', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-11T17:30:00Z') }); // sex 11/12 14:30
+  t.after(() => mock.timers.reset());
+  const db = await banco();
+  const agora = Date.now();
+  const ras = (id, situacao, { na = null, col = null } = {}) => db.prepare("INSERT INTO rastreio (pedido_id, situacao, coletado_em, na_agencia_em, atualizado, fonte) VALUES (?,?,?,?,?,'magalu')").bind(id, situacao, col, na, iso(agora)).run();
+  const mgz = (id, prazo) => hist(db, id, 'Magalu', '2026-12-11', 600, { prazo, faturado: '2026-12-11T12:00:00.000Z' });
+  await mgz('MGZ-levar', '2026-12-14T17:00:00.000Z'); // seg 14h: ainda longe do aviso
+  await ras('MGZ-levar', 'aguardando');
+  await mgz('MGZ-nao', '2026-12-11T17:00:00.000Z'); // sex 14h: passou
+  await ras('MGZ-nao', 'aguardando');
+  await mgz('MGZ-ag', '2026-12-11T17:00:00.000Z');
+  await ras('MGZ-ag', 'aguardando', { na: '2026-12-11T13:10:00.000Z' });
+  await db.prepare('INSERT INTO coletas (fonte, quando, ok, registros, erro, ultimo_ok) VALUES (?,?,?,?,?,?)').bind('magalu', iso(agora - 20 * 60000), 1, 3, null, iso(agora - 20 * 60000)).run();
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  const sit = Object.fromEntries(corpo.pedidos.map((p) => [p.pedido_id, p.situacao]));
+  assert.deepEqual(sit, { 'MGZ-levar': 'levar_agencia', 'MGZ-nao': 'nao_entregue_agencia', 'MGZ-ag': 'na_agencia' });
+  assert.equal(corpo.pedidos[0].pedido_id, 'MGZ-nao', 'não entregue na agência à frente');
+  assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'MGZ-ag').na_agencia_em, '2026-12-11T13:10:00.000Z');
+  assert.equal(corpo.contagem.nao_entregue_agencia, 1);
+  assert.equal(corpo.contagem.faturado, 3);
+  assert.ok(!corpo.pedidos.some((p) => 'fonte' in p));
+
+  // Coleta da Magalu parada há 3 h (sem agenda: horas corridas): o alerta vira "sem dado".
+  await db.prepare('UPDATE coletas SET quando = ?, ultimo_ok = ? WHERE fonte = ?').bind(iso(agora - 3 * HORA), iso(agora - 3 * HORA), 'magalu').run();
+  const velho = (await pedir(db, '/api/pedidos/despacho', lista)).corpo;
+  assert.equal(velho.pedidos.find((p) => p.pedido_id === 'MGZ-nao').situacao, 'magalu_sem_dado');
+});
+
+test('nenhuma rota do painel lê a tabela credenciais', async () => {
+  const { readdirSync, readFileSync, statSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const raiz = new URL('../functions/', import.meta.url);
+  const arquivos = [];
+  const andar = (dir) => {
+    for (const n of readdirSync(dir)) {
+      const c = join(dir, n);
+      if (statSync(c).isDirectory()) andar(c);
+      else if (/\.(m?js)$/.test(n)) arquivos.push(c);
+    }
+  };
+  andar(raiz.pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  assert.ok(arquivos.length > 5);
+  for (const a of arquivos) assert.ok(!/credenciais/.test(readFileSync(a, 'utf8')), a);
 });

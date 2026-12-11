@@ -106,3 +106,14 @@ test('rastreio tem coletado_em', async () => {
   const { results } = await db.prepare("SELECT name FROM pragma_table_info('rastreio')").all();
   assert.ok(results.some((c) => c.name === 'coletado_em'));
 });
+
+test('0012: rastreio ganha na_agencia_em e nasce a tabela credenciais', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../migrations/', import.meta.url);
+  const db = new DatabaseSync(':memory:');
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  assert.ok(cols('rastreio').includes('na_agencia_em'));
+  assert.deepEqual(cols('credenciais'), ['nome', 'valor', 'atualizado']);
+});

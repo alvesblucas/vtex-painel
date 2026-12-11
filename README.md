@@ -216,6 +216,52 @@ acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora re
 Ligue com `"rastreio": { "semIntelipost": ["MZN", ...], "amazon": {} }` (`marketplaceId` opcional, padrão
 `A2Q3Y263D00KWC`). Rode depois da Raia; a coleta `amazon` aparece em `coletas`.
 
+### Rastreio da Magalu (Agência Magalu)
+
+`coletores/coletar-magalu.mjs --config <arquivo>` lê a API seller v1 da Magalu (entregas e histórico) **só com GET**,
+com o aplicativo "Painel Bisturi - Rastreio" autorizado pela responsável legal da loja no ID Magalu
+(`MAGALU_CLIENT_ID` e `MAGALU_CLIENT_SECRET`; escopos `open:order-order-seller:read open:order-delivery-seller:read`).
+O coletor nunca grava cliente, destinatário, endereço nem documento. Cada entrega é ligada ao faturado do despacho por
+`MGZ-<order.code>` (16 dígitos; com ou sem sufixo `-01`, só com exatamente um) e gravada na tabela `rastreio` com
+`fonte = 'magalu'`. Uma linha da Intelipost sem dado (`encontrado = 0`) é substituída; de outra fonte, não.
+
+A Bisturi leva o pacote à agência Magalu até as 14h e a transportadora da Magalu retira lá. Na aba Marketplaces:
+
+| Situação | Quando |
+|---|---|
+| Levar à agência | faturado, a agência ainda não recebeu, falta mais de 1 h para as 14h do prazo |
+| Levar à agência até 14h (aviso) | a partir das 13h do dia do prazo |
+| Não entregue na agência (alerta) | passou das 14h e a agência não registrou o recebimento |
+| Na agência | a agência recebeu ("Pedido Recebido em Loja"), até o fim do dia; chegou depois das 14h ou em dia não útil, até o fim do próximo dia útil |
+| Não coletado (alerta) | passou essa janela e a Magalu não retirou ("coletado na loja parceira") |
+| Coletado | a Magalu retirou o pacote da agência |
+| Sem dado da Magalu | a coleta da Magalu está parada há mais de 2 h de expediente (`agenda.magalu`); os alertas ficam neste estado em vez de acusar a Bisturi |
+
+Faturado depois do prazo: o alvo passa para as 14h do primeiro dia útil em que ainda dá para levar.
+
+Cada rodada lista as entregas dos últimos 20 dias (50 por página; a API não ordena dentro da página, mas as páginas
+vêm das mais novas para as mais velhas) e lê o histórico de até 60 entregas em aberto, primeiro as com prazo até hoje
+sem coleta. Orçamento de 60 s; timeout de 10 s e até 3 tentativas por GET. Textos de evento sem regra aparecem no log
+("eventos sem regra") para a regra ser ajustada em `coletores/magalu-regras.mjs`. A limpeza das linhas da Magalu
+(finalizadas há 30 dias, abertas há 60) é do próprio coletor. Ligue com
+`"rastreio": { "semIntelipost": ["MGZ", ...], "magalu": { "prefixo": "MGZ" } }`. Rode depois da Amazon; a coleta
+`magalu` aparece em `coletas`.
+
+**O refresh token gira a cada uso** (o anterior deixa de valer). Ele fica no D1, na tabela `credenciais`
+(`nome = 'magalu_refresh'`), que **só o coletor** lê e grava; nenhuma rota do painel a lê (há teste para isso). O
+coletor grava o refresh novo antes de qualquer outra chamada. Por isso:
+
+- **não rode o coletor da Magalu à mão com o job ligado**: as duas execuções disputam o mesmo refresh e uma delas
+  derruba a outra;
+- um cron diário (`7 12 * * *`) roda só a Magalu para o refresh não vencer em fins de semana e feriados.
+
+**Autorizar de novo** (log "Magalu desconectada"): a responsável legal abre o Chrome anônimo, roda
+`node autorizar.mjs` na pasta `Documents/Bisturi/magalu-idm` (recebe o retorno em `localhost:3000`), entra com a conta
+dela e escolhe a loja (o token precisa ser da organização, não da pessoa). O refresh obtido vai para o D1 por um SQL
+temporário com parâmetro (`INSERT INTO credenciais (nome, valor, atualizado) VALUES ('magalu_refresh', ?, ?) ON
+CONFLICT(nome) DO UPDATE ...`), nunca no texto de um comando ou log. Depois, apague ou renomeie o arquivo local de
+tokens: só o D1 vale.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):

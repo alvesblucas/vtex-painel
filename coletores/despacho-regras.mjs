@@ -3,6 +3,8 @@
 // identificação do pedido, status e datas. O prazo nunca é presumido: sem regra e sem
 // campo do marketplace, o prazo é null.
 
+import { dentroDoExpediente } from '../public/js/expediente.js';
+
 const HORA_MS = 3600 * 1000;
 const DIA_MS = 24 * HORA_MS;
 
@@ -82,14 +84,71 @@ export function situacaoFaturado(prazoIso, faturadoIso) {
   return !Number.isNaN(prazo) && paraMs(faturadoIso) > prazo ? 'faturado_atrasado' : 'faturado';
 }
 
+// ---------- Magalu: a Bisturi leva o pacote à agência até as 14h; a transportadora da Magalu retira lá ----------
+export const AVISO_AGENCIA_MIN = 60;
+export const HORA_AGENCIA = '14:00';
+const MIN_MS = 60_000;
+const localParaMs = (dia, hhmm, fusoHoras) => Date.parse(`${dia}T${hhmm}:00Z`) - fusoHoras * HORA_MS;
+const fimDoDia = (dia, fusoHoras) => Date.parse(`${dia}T23:59:59.999Z`) - fusoHoras * HORA_MS;
+
+// Até quando a agência tem de receber o pacote: o prazo; faturado depois dele, as 14h do primeiro dia útil em que
+// ainda dá para levar (o próprio dia, se útil e antes das 14h; senão o próximo dia útil). null sem prazo.
+export function alvoDaAgencia(prazoIso, faturadoIso, fusoHoras, feriados = new Set()) {
+  const prazo = paraMs(prazoIso);
+  if (Number.isNaN(prazo)) return null;
+  const fat = paraMs(faturadoIso);
+  if (!(fat > prazo)) return new Date(prazo).toISOString();
+  const dia = diaLocalDe(fat, fusoHoras);
+  const alvoDia = ehDiaUtil(dia, feriados) && fat < localParaMs(dia, HORA_AGENCIA, fusoHoras) ? dia : proximoDiaUtil(dia, feriados);
+  return new Date(localParaMs(alvoDia, HORA_AGENCIA, fusoHoras)).toISOString();
+}
+
+// Até quando a Magalu tem para retirar: chegou até as 14h de um dia útil -> fim desse dia; senão fim do próximo dia útil.
+export function fimDaJanelaRetirada(naAgenciaIso, fusoHoras, feriados = new Set()) {
+  const na = paraMs(naAgenciaIso);
+  if (Number.isNaN(na)) return null;
+  const dia = diaLocalDe(na, fusoHoras);
+  const ate = ehDiaUtil(dia, feriados) && na <= localParaMs(dia, HORA_AGENCIA, fusoHoras) ? dia : proximoDiaUtil(dia, feriados);
+  return new Date(fimDoDia(ate, fusoHoras)).toISOString();
+}
+
+// Dado da Magalu fresco: no máximo 2 h de expediente desde a última coleta boa (fora do expediente, vale a última
+// rodada do expediente anterior). Sem expediente, 2 h corridas. Mais de 7 dias: velho.
+export function magaluFresca(ultimoOkIso, agoraMs, expediente, fusoHoras) {
+  const u = paraMs(ultimoOkIso);
+  if (Number.isNaN(u)) return false;
+  if (agoraMs - u > 7 * DIA_MS) return false;
+  if (!expediente) return agoraMs - u <= 120 * MIN_MS;
+  let minutos = 0;
+  for (let t = u; t < agoraMs; t += 5 * MIN_MS) if (dentroDoExpediente(expediente, t, fusoHoras)) minutos += 5;
+  return minutos <= 120;
+}
+
+function coletaDaMagalu(p, agoraMs, fusoHoras, fresca) {
+  const alerta = (s) => ({ situacao: fresca ? s : 'magalu_sem_dado', visivel: true });
+  if (p.na_agencia_em) {
+    const fim = paraMs(fimDaJanelaRetirada(p.na_agencia_em, fusoHoras));
+    return agoraMs <= fim ? { situacao: 'na_agencia', visivel: true } : alerta('nao_coletado');
+  }
+  const alvo = paraMs(alvoDaAgencia(p.prazo, p.faturado, fusoHoras));
+  if (Number.isNaN(alvo)) return null;
+  if (agoraMs < alvo - AVISO_AGENCIA_MIN * MIN_MS) return { situacao: 'levar_agencia', visivel: true };
+  return alerta(agoraMs < alvo ? 'levar_agencia_hoje' : 'nao_entregue_agencia');
+}
+
 // Faturado cruzado com o rastreio da Intelipost (ras_situacao/coletado_em da tabela rastreio, ou nulos):
 // - coletado (data de coleta, ou já em trânsito/saiu/entregue): segue a visibilidade de hoje;
 // - ainda aguardando coleta na Intelipost: no prazo como hoje; depois do dia do prazo vira "nao_coletado" e fica;
 // - sem rastreio útil (sem linha, pendente, fora da Intelipost, cancelado): comportamento de antes.
 const RAS_COLETADO = new Set(['transito', 'saiu', 'entregue']);
-export function coletaDoFaturado(p, agoraMs, fusoHoras) {
+// Magalu (fonte 'magalu', não cancelado): etapas da agência (coletaDaMagalu); com dado velho, alerta vira magalu_sem_dado.
+export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca = false } = {}) {
   const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
   if (p.coletado_em || RAS_COLETADO.has(p.ras_situacao)) return { situacao: 'coletado', visivel };
+  if (p.fonte === 'magalu' && p.ras_situacao !== 'cancelado') {
+    const m = coletaDaMagalu(p, agoraMs, fusoHoras, fresca);
+    if (m) return m;
+  }
   if (p.ras_situacao === 'aguardando' && !visivel) return { situacao: 'nao_coletado', visivel: true };
   return { situacao: situacaoFaturado(p.prazo, p.faturado), visivel };
 }

@@ -143,3 +143,15 @@ test('rastreio.amazon: marketplaceId padrão, próprio, inválido e ausente', ()
   delete o.rastreio.amazon;
   assert.equal('amazon' in validarConfig(o).rastreio, false);
 });
+
+test('rastreio.magalu: prefixo obrigatório, inválido e ausente', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: ['MGZ'], magalu: { prefixo: 'MGZ' } };
+  assert.deepEqual(validarConfig(o).rastreio.magalu, { prefixo: 'MGZ' });
+  for (const magalu of ['x', {}, { prefixo: 3 }, { prefixo: 'MG Z' }]) {
+    o.rastreio.magalu = magalu;
+    assert.throws(() => validarConfig(o), /rastreio\.magalu:/);
+  }
+  delete o.rastreio.magalu;
+  assert.equal('magalu' in validarConfig(o).rastreio, false);
+});

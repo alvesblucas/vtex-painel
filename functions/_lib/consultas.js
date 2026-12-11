@@ -296,7 +296,7 @@ export async function despachoFaturadosRecentes(db, desdeDia) {
   const { results } = await db
     .prepare(
       `SELECT h.pedido_id, h.marketplace, h.compra, h.prazo, h.prazo_fonte, h.faturado,
-              r.situacao AS ras_situacao, r.coletado_em
+              r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em
        FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
        WHERE h.dia >= ? ORDER BY h.faturado DESC, h.pedido_id DESC`,
     )
