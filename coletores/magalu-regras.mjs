@@ -21,12 +21,12 @@ const REGRAS = [
   [/devolv|extravi|avaria|recusad|ausente|nao foi possivel/, 'problema'],
   [/recebido em loja|pronto para coleta do transportador/, 'na_agencia'],
   [/coletado na loja parceira/, 'coletado'],
-  [/com a transportadora/, 'transito'],
-  [/saiu para entrega/, 'saiu'],
+  [/com a transportadora|a caminho da loja/, 'transito'],
+  [/saiu para entrega|em rota de entrega/, 'saiu'],
   [/entregue/, 'entregue'],
   [/etiqueta/, 'etiqueta'],
   [/nota fiscal/, 'faturado'],
-  [/pagamento/, 'ignorado'],
+  [/pagamento|cancelad|estorno|sensibiliza/, 'ignorado'], // o cancelamento vem do status da entrega
 ];
 const AVANCO = ['faturado', 'etiqueta', 'na_agencia', 'coletado', 'transito', 'saiu', 'entregue'];
 const SITUACAO = { faturado: 'aguardando', etiqueta: 'aguardando', na_agencia: 'aguardando', coletado: 'transito', transito: 'transito', saiu: 'saiu', entregue: 'entregue', problema: 'problema', cancelado: 'cancelado' };
