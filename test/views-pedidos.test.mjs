@@ -6,7 +6,7 @@ const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
 
 test('rótulos de situação e fonte', () => {
-  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado' });
+  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado', levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência', na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu' });
 });
 
 test('mensagemVazia: coleta ainda não concluída x lista realmente vazia', () => {
@@ -49,7 +49,7 @@ test('filtrarPorMarketplace e contarSituacoes', () => {
   ];
   assert.equal(filtrarPorMarketplace(ps, '').length, 3);
   assert.equal(filtrarPorMarketplace(ps, 'Raia').length, 2);
-  assert.deepEqual(contarSituacoes(ps), { atrasado: 0, hoje: 1, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 2, coletado: 0, nao_coletado: 0 });
+  assert.deepEqual(contarSituacoes(ps), { atrasado: 0, hoje: 1, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 2, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0 });
 });
 
 test('cartões: Aguardando coleta no lugar de Sem regra', () => {
@@ -265,4 +265,31 @@ test('Marketplaces: coletado e não coletado na linha, na contagem e no número 
   assert.equal(c.nao_coletado, 1);
   const mkt = itensSubPedidos(null, { atrasado: 1, hoje: 1, nao_coletado: 2 }).find((i) => i.id === 'marketplaces');
   assert.equal(mkt.n, 4);
+});
+
+test('Marketplaces: situações da Magalu (agência e retirada)', () => {
+  assert.equal(ROTULO_SITUACAO.levar_agencia, 'Levar à agência');
+  assert.equal(ROTULO_SITUACAO.levar_agencia_hoje, 'Levar à agência até 14h');
+  assert.equal(ROTULO_SITUACAO.nao_entregue_agencia, 'Não entregue na agência');
+  assert.equal(ROTULO_SITUACAO.na_agencia, 'Na agência');
+  assert.equal(ROTULO_SITUACAO.magalu_sem_dado, 'Sem dado da Magalu');
+  const agora = Date.parse('2026-12-11T17:30:00Z');
+  const base = { marketplace: 'Magalu', pedido_id: 'MGZ-1', compra: '2026-12-10T19:00:00Z', prazo: '2026-12-11T17:00:00Z', status: 'invoiced', faturado: '2026-12-11T12:00:00Z' };
+  assert.match(linhaPedido({ ...base, situacao: 'nao_entregue_agencia' }, agora, -3), /st-erro[^>]*><i[^>]*><\/i>Não entregue na agência</);
+  assert.match(linhaPedido({ ...base, situacao: 'levar_agencia_hoje' }, agora, -3), /st-aviso[^>]*><i[^>]*><\/i>Levar à agência até 14h</);
+  assert.match(linhaPedido({ ...base, situacao: 'levar_agencia' }, agora, -3), /st-ok[^>]*><i[^>]*><\/i>Levar à agência</);
+  const ag = linhaPedido({ ...base, situacao: 'na_agencia', na_agencia_em: '2026-12-11T13:10:00Z' }, agora, -3);
+  assert.match(ag, /Na agência às 10:10/);
+  assert.match(ag, /class="faturado"/);
+  assert.match(linhaPedido({ ...base, situacao: 'magalu_sem_dado' }, agora, -3), /st-fora[^>]*><i[^>]*><\/i>Sem dado da Magalu</);
+  const c = contarSituacoes(['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'na_agencia', 'magalu_sem_dado', 'coletado'].map((situacao) => ({ situacao })));
+  assert.equal(c.faturado, 5);
+  assert.equal(c.nao_entregue_agencia, 1);
+  assert.equal(c.levar_agencia_hoje, 1);
+  assert.equal(c.coletado, 1);
+  const mkt = itensSubPedidos(null, { atrasado: 1, hoje: 0, nao_coletado: 1, nao_entregue_agencia: 2, levar_agencia_hoje: 1 }).find((i) => i.id === 'marketplaces');
+  assert.equal(mkt.n, 5);
+  assert.ok(!itensCartoes({ faturado: 1 }, true).some((i) => i.rotulo === 'Não entregue na agência'));
+  const cart = itensCartoes({ nao_entregue_agencia: 2 }, true).find((i) => i.rotulo === 'Não entregue na agência');
+  assert.equal(cart.numero, 2);
 });

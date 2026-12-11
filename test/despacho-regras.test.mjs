@@ -128,3 +128,76 @@ test('coletaDoFaturado: coletado, aguardando, não coletado e sem rastreio', () 
     assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: ras }, agora, -3), { situacao: 'faturado', visivel: false }, String(ras));
   }
 });
+
+// ---------- Magalu: agência (Bisturi leva até 14h) e retirada (Magalu) ----------
+import { alvoDaAgencia, fimDaJanelaRetirada, magaluFresca, AVISO_AGENCIA_MIN } from '../coletores/despacho-regras.mjs';
+
+const br = (dia, hora) => Date.parse(`${dia}T${hora}:00-03:00`); // horário de Brasília
+const MGZ = { prazo: '2026-12-11T17:00:00.000Z', faturado: '2026-12-11T12:00:00.000Z', fonte: 'magalu', ras_situacao: 'aguardando', na_agencia_em: null, coletado_em: null }; // sex 11/12 14:00
+const fresca = { magaluFresca: true };
+const sit = (p, ms, op = fresca) => coletaDoFaturado(p, ms, -3, op);
+
+test('Magalu: aviso às 13h e alerta às 14h enquanto a agência não recebe', () => {
+  assert.equal(AVISO_AGENCIA_MIN, 60);
+  assert.deepEqual(sit(MGZ, br('2026-12-11', '12:59')), { situacao: 'levar_agencia', visivel: true });
+  assert.deepEqual(sit(MGZ, br('2026-12-11', '13:00')), { situacao: 'levar_agencia_hoje', visivel: true });
+  assert.deepEqual(sit(MGZ, br('2026-12-11', '13:59')), { situacao: 'levar_agencia_hoje', visivel: true });
+  assert.deepEqual(sit(MGZ, br('2026-12-11', '14:00')), { situacao: 'nao_entregue_agencia', visivel: true });
+  assert.deepEqual(sit(MGZ, br('2026-12-15', '10:00')), { situacao: 'nao_entregue_agencia', visivel: true });
+});
+
+test('Magalu: faturado depois do prazo leva o alvo para o próximo dia útil às 14h', () => {
+  const tarde = { ...MGZ, faturado: '2026-12-11T18:00:00.000Z' }; // sex 15:00
+  assert.equal(alvoDaAgencia(tarde.prazo, tarde.faturado, -3), '2026-12-14T17:00:00.000Z'); // seg 14/12 14:00
+  assert.equal(alvoDaAgencia(MGZ.prazo, MGZ.faturado, -3), MGZ.prazo);
+  assert.equal(sit(tarde, br('2026-12-11', '16:00')).situacao, 'levar_agencia');
+  assert.equal(sit(tarde, br('2026-12-14', '13:00')).situacao, 'levar_agencia_hoje');
+  assert.equal(sit(tarde, br('2026-12-14', '14:00')).situacao, 'nao_entregue_agencia');
+  const feriado = new Set(['2026-12-14']);
+  assert.equal(alvoDaAgencia(tarde.prazo, tarde.faturado, -3, feriado), '2026-12-15T17:00:00.000Z');
+});
+
+test('Magalu: na agência até a retirada do dia (ou do próximo dia útil se chegou depois das 14h)', () => {
+  const cedo = { ...MGZ, na_agencia_em: '2026-12-11T13:10:00.000Z' }; // sex 10:10
+  assert.equal(fimDaJanelaRetirada(cedo.na_agencia_em, -3), '2026-12-12T02:59:59.999Z');
+  assert.deepEqual(sit(cedo, br('2026-12-11', '23:59')), { situacao: 'na_agencia', visivel: true });
+  assert.deepEqual(sit(cedo, br('2026-12-12', '00:00')), { situacao: 'nao_coletado', visivel: true });
+  const tarde = { ...MGZ, na_agencia_em: '2026-12-11T18:00:00.000Z' }; // sex 15:00
+  assert.equal(fimDaJanelaRetirada(tarde.na_agencia_em, -3), '2026-12-15T02:59:59.999Z'); // fim de seg 14/12
+  assert.equal(sit(tarde, br('2026-12-14', '23:59')).situacao, 'na_agencia');
+  assert.equal(sit(tarde, br('2026-12-15', '00:00')).situacao, 'nao_coletado');
+  const sabado = '2026-12-12T13:00:00.000Z'; // sáb 10:00: dia não útil
+  assert.equal(fimDaJanelaRetirada(sabado, -3), '2026-12-15T02:59:59.999Z');
+});
+
+test('Magalu: coletado e cancelado', () => {
+  const col = { ...MGZ, ras_situacao: 'transito', na_agencia_em: '2026-12-11T13:10:00.000Z', coletado_em: '2026-12-11T17:11:00.000Z' };
+  assert.deepEqual(sit(col, br('2026-12-11', '15:00')), { situacao: 'coletado', visivel: true });
+  assert.deepEqual(sit(col, br('2026-12-13', '15:00')), { situacao: 'coletado', visivel: false });
+  assert.deepEqual(sit({ ...MGZ, ras_situacao: 'cancelado' }, br('2026-12-13', '10:00')), { situacao: 'faturado', visivel: false });
+});
+
+test('Magalu: dado velho troca os alertas por "sem dado"', () => {
+  const velho = { magaluFresca: false };
+  assert.equal(sit(MGZ, br('2026-12-11', '12:00'), velho).situacao, 'levar_agencia');
+  assert.equal(sit(MGZ, br('2026-12-11', '13:30'), velho).situacao, 'magalu_sem_dado');
+  assert.equal(sit(MGZ, br('2026-12-11', '15:00'), velho).situacao, 'magalu_sem_dado');
+  const ag = { ...MGZ, na_agencia_em: '2026-12-11T13:10:00.000Z' };
+  assert.equal(sit(ag, br('2026-12-11', '20:00'), velho).situacao, 'na_agencia');
+  assert.equal(sit(ag, br('2026-12-12', '09:00'), velho).situacao, 'magalu_sem_dado');
+  // Sem opções (como as outras fontes chamam): dado tratado como velho.
+  assert.equal(coletaDoFaturado(MGZ, br('2026-12-11', '15:00'), -3).situacao, 'magalu_sem_dado');
+});
+
+test('magaluFresca conta só minutos de expediente', () => {
+  const exp = { dias: [1, 2, 3, 4, 5], inicio: '08:00', fim: '18:00' };
+  const sex1807 = new Date(br('2026-12-11', '18:07')).toISOString();
+  assert.equal(magaluFresca(sex1807, br('2026-12-14', '08:30'), exp, -3), true);
+  assert.equal(magaluFresca(sex1807, br('2026-12-14', '10:30'), exp, -3), false);
+  assert.equal(magaluFresca(new Date(br('2026-12-10', '10:00')).toISOString(), br('2026-12-11', '10:00'), exp, -3), false);
+  assert.equal(magaluFresca(null, br('2026-12-11', '10:00'), exp, -3), false);
+  const agora = br('2026-12-11', '10:00');
+  assert.equal(magaluFresca(new Date(agora - 119 * 60000).toISOString(), agora, undefined, -3), true);
+  assert.equal(magaluFresca(new Date(agora - 121 * 60000).toISOString(), agora, undefined, -3), false);
+  assert.equal(magaluFresca(new Date(agora - 30 * 86400000).toISOString(), agora, exp, -3), false);
+});

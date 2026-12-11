@@ -8,11 +8,17 @@ import { gavetaLeitura } from './modal.js';
 export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
   faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado',
+  // Magalu: a Bisturi leva à agência até as 14h (aviso às 13h); a Magalu retira lá.
+  levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência',
+  na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu',
 };
-const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro' }; // as demais: neutra (fora)
+const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro',
+  levar_agencia: 'ok', levar_agencia_hoje: 'aviso', nao_entregue_agencia: 'erro', na_agencia: 'ok' }; // as demais: neutra (fora)
 // Faturados (linha esmaecida, status com a hora da nota); os que aguardam coleta contam no cartão Faturados.
-const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado']);
-const AGUARDA_COLETA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado']);
+const MAGALU = ['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'na_agencia', 'magalu_sem_dado'];
+const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado', ...MAGALU]);
+const AGUARDA_COLETA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado', ...MAGALU]);
+const A_PARTE = new Set(['coletado', 'nao_coletado', 'nao_entregue_agencia', 'levar_agencia_hoje']); // contam também à parte
 
 // Status da OMS em português; código desconhecido aparece cru.
 export const ROTULO_STATUS = {
@@ -29,10 +35,10 @@ export const filtrarPorMarketplace = (pedidos, marketplace) => (marketplace ? pe
 
 // Mesma contagem da API, refeita no navegador depois do filtro.
 export function contarSituacoes(pedidos) {
-  const c = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0, coletado: 0, nao_coletado: 0 };
+  const c = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0 };
   for (const p of pedidos) {
     if (AGUARDA_COLETA.has(p.situacao)) c.faturado++;
-    if (p.situacao === 'coletado' || p.situacao === 'nao_coletado') c[p.situacao]++;
+    if (A_PARTE.has(p.situacao)) c[p.situacao]++;
     else if (!FATURADO.has(p.situacao) && p.situacao in c) c[p.situacao]++;
     if (p.chegou_atrasado) c.chegou_atrasado++;
   }
@@ -147,11 +153,13 @@ function pintarSite(el, d, fuso) {
   el.innerHTML = `${tabela}${dups}${azul ? linkAzul(azul) : ''}`;
 }
 
-// Números das sub-abas: Site = casos do site não conferidos; Marketplaces = atrasados + vencem hoje + não coletados;
+// Números das sub-abas: Site = casos do site não conferidos; Marketplaces = atrasados + vencem hoje + não coletados
+// + não entregues na agência + levar à agência até 14h (Magalu);
 // Rastreio = atrasados + problema na entrega.
 export function itensSubPedidos(contagemSite, contagemDespacho, contagemRastreio = null) {
   const nSite = contagemSite ? (contagemSite.travado ?? 0) + (contagemSite.sem_rastreio ?? 0) + (contagemSite.duplicado ?? 0) : undefined;
-  const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) + (contagemDespacho.nao_coletado ?? 0) : undefined;
+  const nMkt = contagemDespacho ? (contagemDespacho.atrasado ?? 0) + (contagemDespacho.hoje ?? 0) + (contagemDespacho.nao_coletado ?? 0)
+    + (contagemDespacho.nao_entregue_agencia ?? 0) + (contagemDespacho.levar_agencia_hoje ?? 0) : undefined;
   const nRas = contagemRastreio ? (contagemRastreio.alerta ?? (contagemRastreio.atrasado ?? 0) + (contagemRastreio.problema ?? 0)) : undefined;
   return [
     { id: 'site', rotulo: 'Site', n: nSite, alerta: nSite > 0 },
@@ -385,13 +393,16 @@ export function itensCartoes(c, temColeta) {
   const item = (rotulo, k, sub) => (temColeta
     ? { rotulo, icone: 'pedidos', valor: int(c[k] ?? 0), contagem: `desp-${k}`, numero: c[k] ?? 0, formatar: int, sub }
     : { rotulo, icone: 'pedidos', valor: '—', contagem: `desp-${k}`, sub });
-  return [
+  const itens = [
     item('Atrasados', 'atrasado', 'prazo já passou'),
     item('Vencem hoje', 'hoje', 'ainda dá tempo'),
     item('Vencem amanhã', 'amanha', 'próximo dia'),
     item('Faturados', 'faturado', 'aguardando coleta'),
     item('Chegada atrasada', 'chegou_atrasado', 'chegaram à VTEX horas após a compra'),
   ];
+  // Magalu: o cartão só aparece quando há pacote que não chegou à agência até as 14h.
+  if (temColeta && (c.nao_entregue_agencia ?? 0) > 0) itens.push(item('Não entregue na agência', 'nao_entregue_agencia', 'Magalu: levar até as 14h'));
+  return itens;
 }
 
 function pintarCartoes(el, c, temColeta) {
@@ -411,7 +422,7 @@ export function linhaPedido(p, agora, fuso) {
       <td class="num">${esc(p.pedido_id)}</td>
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))}</td>
-      <td class="st">${esc(sit === 'coletado' ? textoFaturado(p.coletado_em, agora, fuso, 'Coletado') : faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
+      <td class="st">${esc(sit === 'coletado' ? textoFaturado(p.coletado_em, agora, fuso, 'Coletado') : sit === 'na_agencia' ? textoFaturado(p.na_agencia_em, agora, fuso, 'Na agência') : faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
       <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}${etq}</td>
     </tr>`;
 }
