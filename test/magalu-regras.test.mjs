@@ -135,11 +135,49 @@ test('linhaDaMagalu: mantém o anterior (finalizado, previsão original, coleta)
   const anterior = { previsao_original: '2026-12-16T02:59:59.000Z', finalizado: null, coletado_em: '2026-12-11T17:00:00Z', na_agencia_em: '2026-12-11T13:00:00Z', historico: '[]' };
   const l = linhaDaMagalu([ent('d1')], { d1: hist('d1') }, BASE, anterior, AGORA);
   assert.equal(l.previsao_original, '2026-12-16T02:59:59.000Z');
-  assert.equal(l.coletado_em, '2026-12-11T17:00:00Z');
-  assert.equal(l.na_agencia_em, '2026-12-11T13:00:00Z');
+  // Horas: vale o cálculo novo; o anterior só quando o novo não tem (ex.: histórico sumiu).
+  assert.equal(l.coletado_em, '2026-12-11T17:11:49Z');
+  assert.equal(l.na_agencia_em, '2026-12-11T13:10:27Z');
+  const sem = linhaDaMagalu([{ ...ent('d1'), shipped_at: null }], { d1: [] }, BASE, anterior, AGORA);
+  assert.equal(sem.coletado_em, '2026-12-11T17:00:00Z');
+  assert.equal(sem.na_agencia_em, '2026-12-11T13:00:00Z');
   const canc = linhaDaMagalu([ent('d5')], { d5: hist('d5') }, BASE, null, AGORA);
   assert.equal(canc.situacao, 'cancelado');
   assert.equal(canc.finalizado, AGORA);
   const antes = linhaDaMagalu([ent('d5')], { d5: hist('d5') }, BASE, { finalizado: '2026-12-10T00:00:00Z' }, AGORA);
   assert.equal(antes.finalizado, '2026-12-10T00:00:00Z');
+});
+
+test('linhaDaMagalu: lista parcial não fixa a hora da agência para sempre', () => {
+  // 1ª rodada só viu a -1 (na agência); a seguinte vê as duas e a -2 ainda não chegou: sem hora da agência.
+  const parcial = linhaDaMagalu([ent('d4a')], { d4a: hist('d4a') }, BASE, null, AGORA);
+  assert.ok(parcial.na_agencia_em);
+  const completa = linhaDaMagalu([ent('d4a'), ent('d4b')], { d4a: hist('d4a'), d4b: hist('d4b') }, BASE, parcial, AGORA);
+  assert.equal(completa.na_agencia_em, null);
+});
+
+test('linhaDaMagalu: entrega cancelada não segura a agência das outras', () => {
+  const d4a = ent('d4a');
+  const canc = { ...ent('d4b'), status: 'cancelled' };
+  const l = linhaDaMagalu([d4a, canc], { d4a: hist('d4a'), d4b: [] }, BASE, null, AGORA);
+  assert.equal(l.na_agencia_em, estadoDaEntrega(d4a, hist('d4a')).na_agencia_em);
+  assert.notEqual(l.situacao, 'cancelado');
+  const todas = linhaDaMagalu([{ ...d4a, status: 'cancelled' }, canc], { d4a: hist('d4a'), d4b: [] }, BASE, null, AGORA);
+  assert.equal(todas.situacao, 'cancelado');
+});
+
+test('texto de evento não leva nome nem documento ao histórico nem ao log', () => {
+  const evs = [
+    { description: 'Entregue para Maria da Silva (RG 12.345.678-9)', created_at: '2026-12-12T15:00:00Z' },
+    { description: 'Recebido por João Souza CPF 12345678900', created_at: '2026-12-12T14:00:00Z' },
+    { description: 'Ocorrência 9876543 com o destinatário', created_at: '2026-12-12T13:00:00Z' },
+    { description: 'Pedido na loja pronto para coleta do transportador', created_at: '2026-12-11T13:00:00Z' },
+  ];
+  const l = linhaDaMagalu([ent('d1')], { d1: evs }, BASE, null, AGORA);
+  const textos = JSON.parse(l.historico).map((h) => h.mensagem);
+  const tudo = textos.join(' | ') + ' | ' + l.ultimo_evento + ' | ' + estadoDaEntrega(ent('d1'), evs).semRegra.join(' | ');
+  for (const proibido of ['Maria', 'Silva', 'João', 'Souza', '12.345', '12345678900', '9876543']) assert.ok(!tudo.includes(proibido), proibido);
+  assert.equal(textos[0], 'Entregue para …');
+  assert.ok(textos.includes('Pedido na loja pronto para coleta do transportador'));
+  assert.equal(JSON.parse(l.historico)[0].estado, 'entregue');
 });

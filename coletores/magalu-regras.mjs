@@ -34,6 +34,15 @@ const HISTORICO_MAX = 20;
 
 const normalizar = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const ms = (iso) => Date.parse(iso ?? '');
+// O texto do evento vai ao D1 e ao log: corta o que vem depois de "entregue/recebido/retirado para/por" (nome de
+// quem recebeu), depois de RG/CPF/nome/documento, e mascara números longos. Os textos conhecidos ficam iguais.
+export function textoSeguro(description) {
+  return String(description ?? '')
+    .replace(/\b((?:entregue|recebid[oa]|retirad[oa])\s+(?:para|por|a))\b.*$/i, '$1 …')
+    .replace(/\b(rg|cpf|cnpj|nome|documento|recebedor)\b.*$/i, '…')
+    .replace(/\d[\d.\-/]{3,}\d/g, '#')
+    .trim();
+}
 const maisNovoPrimeiro = (a, b) => (ms(b.created_at) || 0) - (ms(a.created_at) || 0);
 
 export function estadoDoEvento(description) {
@@ -44,7 +53,7 @@ export function estadoDoEvento(description) {
 
 export function estadoDaEntrega(entrega, eventos = []) {
   const lidos = [...eventos].sort(maisNovoPrimeiro).map((e) => ({ ...e, estado: estadoDoEvento(e.description) }));
-  const semRegra = lidos.filter((e) => e.estado === null).map((e) => e.description);
+  const semRegra = lidos.filter((e) => e.estado === null).map((e) => textoSeguro(e.description));
   const primeiro = (estado) => lidos.filter((e) => e.estado === estado).at(-1)?.created_at ?? null;
   // Estado = o mais avançado visto; um problema mais novo que esse avanço manda.
   let estado = 'faturado';
@@ -82,6 +91,9 @@ export function nfDaChave(chave) {
 
 const fimDoDiaLocal = (dia, fusoHoras) => (/^\d{4}-\d{2}-\d{2}$/.test(dia ?? '') ? new Date(Date.parse(`${dia}T23:59:59Z`) - fusoHoras * 3_600_000).toISOString() : null);
 const maiorDeTodos = (lista) => (lista.length && lista.every(Boolean) ? [...lista].sort().at(-1) : null);
+// Hora de uma etapa: a mais tardia quando todas as entregas chegaram lá; nenhuma tem (o histórico sumiu) -> a anterior;
+// só algumas têm -> null (uma rodada com lista parcial não fixa a hora).
+const horaDaEtapa = (lista, anterior) => maiorDeTodos(lista) ?? (lista.some(Boolean) ? null : anterior ?? null);
 
 // entregas = todas as entregas do mesmo order.code; base = { pedido_id, canal, faturado }; anterior = linha magalu
 // já gravada (ou null). Com várias entregas, a situação é a da menos avançada (ORDEM da Intelipost) e as horas de
@@ -89,7 +101,10 @@ const maiorDeTodos = (lista) => (lista.length && lista.every(Boolean) ? [...list
 export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, fusoHoras = -3) {
   const ordenadas = [...entregas].sort((a, b) => String(a.code).localeCompare(String(b.code)));
   const estados = ordenadas.map((e) => ({ e, r: estadoDaEntrega(e, eventosPorId[e.id] ?? []) }));
-  const escolhida = estados.reduce((a, b) => (ORDEM.indexOf(b.r.situacao) < ORDEM.indexOf(a.r.situacao) ? b : a));
+  // Entrega cancelada não conta para a situação nem para as horas, a não ser que todas estejam canceladas.
+  const ativas = estados.filter(({ r }) => r.situacao !== 'cancelado');
+  const contam = ativas.length ? ativas : estados;
+  const escolhida = contam.reduce((a, b) => (ORDEM.indexOf(b.r.situacao) < ORDEM.indexOf(a.r.situacao) ? b : a));
   const { estado, situacao } = escolhida.r;
   const e0 = ordenadas[0];
   const historico = estados
@@ -98,7 +113,7 @@ export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, 
     .slice(0, HISTORICO_MAX)
     .map((ev) => {
       const est = estadoDoEvento(ev.description);
-      return { em: ev.created_at, estado: est && est !== 'ignorado' ? est : '', mensagem: ev.description };
+      return { em: ev.created_at, estado: est && est !== 'ignorado' ? est : '', mensagem: textoSeguro(ev.description) };
     });
   const previsao = fimDoDiaLocal(e0?.shipping?.deadline?.limit_date, fusoHoras);
   const chave = ordenadas.flatMap((e) => e.invoices ?? []).map((i) => i.key).find(Boolean);
@@ -120,7 +135,7 @@ export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, 
     ultimo_evento_em: historico[0]?.em ?? null,
     previsao,
     previsao_original: anterior?.previsao_original ?? previsao,
-    entregue_em: maiorDeTodos(estados.map(({ r }) => r.entregue_em)),
+    entregue_em: maiorDeTodos(contam.map(({ r }) => r.entregue_em)),
     link: ordenadas.map((e) => e.tracking_url).find(Boolean) ?? null,
     comprovante: null,
     historico: JSON.stringify(historico),
@@ -128,8 +143,9 @@ export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, 
     consultado: agoraIso,
     finalizado,
     atualizado: agoraIso,
-    coletado_em: anterior?.coletado_em ?? (situacao === 'cancelado' ? null : maiorDeTodos(estados.map(({ r }) => r.coletado_em))),
+    // Horas: vale o cálculo desta rodada (corrige uma rodada com lista parcial); o anterior só quando este não tem.
+    coletado_em: situacao === 'cancelado' ? null : horaDaEtapa(contam.map(({ r }) => r.coletado_em), anterior?.coletado_em),
     fonte: 'magalu',
   });
-  return { ...linha, na_agencia_em: anterior?.na_agencia_em ?? maiorDeTodos(estados.map(({ r }) => r.na_agencia_em)) };
+  return { ...linha, na_agencia_em: horaDaEtapa(contam.map(({ r }) => r.na_agencia_em), anterior?.na_agencia_em) };
 }
