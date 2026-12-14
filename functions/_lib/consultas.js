@@ -455,7 +455,7 @@ export async function rastreioResumo(db, agoraMs, fuso, regras) {
     const atr = sit.atrasado;
     if (sit.situacao in contagem) contagem[sit.situacao]++;
     if (atr) contagem.atrasado++;
-    if (atr || l.situacao === 'problema') contagem.alerta++;
+    if (atr || sit.situacao === 'problema') contagem.alerta++;
     if (sit.situacao !== 'devolvido' && entregueHoje(l)) contagem.entregues_hoje++;
     return {
       pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: sit.situacao,

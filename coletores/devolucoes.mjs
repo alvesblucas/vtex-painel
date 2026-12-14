@@ -50,12 +50,14 @@ export async function conferirDevolucoes({ agoraMs, max = 150, intervaloH = 3 },
     const antes = anteriores.get(p.orderId);
     return {
       pedido_id: p.orderId, tipo: d?.tipo ?? null, valor_saida: d?.valor_saida ?? null, valor_entrada: d?.valor_entrada ?? null,
-      detectado: d ? (antes?.detectado ?? quando) : null, conferido: quando,
+      // Nova data quando o tipo muda (parcial -> total): o devolvido aparece pelos 7 dias a partir daí.
+      detectado: d ? (antes?.tipo === d.tipo && antes?.detectado ? antes.detectado : quando) : null, conferido: quando,
     };
   });
   const sql = [];
   if (gravar.length) sql.push(upsertSql('devolucoes', gravar, ['pedido_id']));
-  sql.push(`DELETE FROM devolucoes WHERE conferido < ${sqlValor(iso(agoraMs - LIMPEZA_DIAS * DIA_MS))};`);
+  // A total não é mais conferida: só sai depois que o pedido sai do rastreio (senão voltaria a "aguardando").
+  sql.push(`DELETE FROM devolucoes WHERE conferido < ${sqlValor(iso(agoraMs - LIMPEZA_DIAS * DIA_MS))} AND pedido_id NOT IN (SELECT pedido_id FROM rastreio);`);
   return {
     sql, conferidos: gravar.length, falhas: stats.falhas,
     total: gravar.filter((g) => g.tipo === 'total').length, parcial: gravar.filter((g) => g.tipo === 'parcial').length,

@@ -98,7 +98,7 @@ test('conferirDevolucoes: pula total já marcado e conferido há menos de 3 h; m
   await ins('A', 'total', iso(AGORA - 10 * H), iso(AGORA - 10 * H)); // final: não confere mais
   await ins('B', null, iso(AGORA - H)); // recente: espera
   await ins('C', 'parcial', iso(AGORA - 5 * H), '2026-12-13T10:00:00.000Z'); // vencido: confere de novo
-  const pedidos = { C: { packageAttachment: { packages: [saida(100), entrada(100)] } }, D: { packageAttachment: { packages: [saida(100)] } } };
+  const pedidos = { C: { packageAttachment: { packages: [saida(100), entrada(60)] } }, D: { packageAttachment: { packages: [saida(100)] } } };
   const vtex = vtexFalso(pedidos);
   const r = await conferirDevolucoes({ agoraMs: AGORA, max: 1 }, { vtex, d1, log: () => {} });
   assert.deepEqual(vtex.chamadas.map((c) => c.split('/').pop()), ['D']); // nunca conferido vem antes de C
@@ -106,7 +106,8 @@ test('conferirDevolucoes: pula total já marcado e conferido há menos de 3 h; m
   const r2 = await conferirDevolucoes({ agoraMs: AGORA }, { vtex: vtexFalso(pedidos), d1, log: () => {} });
   await aplicar(db, r2);
   const c = (await tabela(db)).find((x) => x.pedido_id === 'C');
-  assert.equal(c.tipo, 'total');
+  assert.equal(c.tipo, 'parcial');
+  assert.equal(c.valor_entrada, 60);
   assert.equal(c.detectado, '2026-12-13T10:00:00.000Z');
 });
 
@@ -121,4 +122,28 @@ test('conferirDevolucoes: falha da OMS não grava o pedido; limpa conferidos de 
   assert.equal(r.falhas, 1);
   await aplicar(db, r);
   assert.deepEqual((await tabela(db)).map((x) => x.pedido_id), ['OK-1']);
+});
+
+test('limpeza não apaga devolução total enquanto o pedido ainda está no rastreio', async () => {
+  const { db, d1 } = await montar();
+  await rastreio(db, 'TOT-VIVO');
+  const ins = (id) => db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)')
+    .bind(id, 'total', 1, 1, iso(AGORA - 31 * 24 * H), iso(AGORA - 31 * 24 * H)).run();
+  await ins('TOT-VIVO');
+  await ins('TOT-SUMIU');
+  const r = await conferirDevolucoes({ agoraMs: AGORA }, { vtex: vtexFalso({}), d1, log: () => {} });
+  await aplicar(db, r);
+  assert.deepEqual((await tabela(db)).map((x) => x.pedido_id), ['TOT-VIVO']);
+});
+
+test('parcial que vira total ganha nova data de detecção', async () => {
+  const { db, d1 } = await montar();
+  await rastreio(db, 'P');
+  await db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)')
+    .bind('P', 'parcial', 100, 40, '2026-12-01T10:00:00.000Z', iso(AGORA - 5 * H)).run();
+  const r = await conferirDevolucoes({ agoraMs: AGORA }, { vtex: vtexFalso({ P: { packageAttachment: { packages: [saida(100), entrada(100)] } } }), d1, log: () => {} });
+  await aplicar(db, r);
+  const [p] = await tabela(db);
+  assert.equal(p.tipo, 'total');
+  assert.equal(p.detectado, iso(AGORA));
 });

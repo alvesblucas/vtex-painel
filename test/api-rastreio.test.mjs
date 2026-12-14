@@ -220,3 +220,13 @@ test('devolução: total aparece como Devolvido por 7 dias, fora das contagens; 
   assert.equal(busca.corpo.resultados[0].situacao, 'devolvido');
   assert.equal(busca.corpo.resultados[0].devolucao, 'total');
 });
+
+test('devolução total com rastreio em problema não conta no alerta', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  await linha(db, 'DV-PR', { situacao: 'problema', estado: 'DELIVERY_FAILED' });
+  await db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)').bind('DV-PR', 'total', 1, 1, iso(agora), iso(agora)).run();
+  const { corpo } = await pedir(db, '/api/pedidos/rastreio');
+  assert.equal(corpo.contagem.alerta, 0);
+  assert.equal(corpo.contagem.problema, 0);
+});
