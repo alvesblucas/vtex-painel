@@ -1,6 +1,6 @@
 # Rastreio da Bisturi Express (entrega própria) no painel
 
-Data: 14/12/2026 · Status: aguardando aprovação do usuário
+Data: 14/12/2026 · Status: aprovado pelo usuário (14/12)
 
 ## Por quê
 O painel vai para uma **TV no estoque**: a equipe precisa ver, num lugar só, o que falta faturar, despachar, ser
