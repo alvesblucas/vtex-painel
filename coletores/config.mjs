@@ -138,6 +138,19 @@ export function validarConfig(obj) {
     erros.push('rastreio.magalu: { prefixo: código do afiliado (ex.: MGZ) }');
   }
 
+  const be = ehObjeto(o.rastreio) ? o.rastreio.bisturiExpress : undefined;
+  const inteiroPositivo = (x) => x === undefined || (Number.isInteger(x) && x > 0);
+  if (be !== undefined && (!ehObjeto(be) || !inteiroPositivo(be.abrirMax) || !inteiroPositivo(be.releituraMax))) {
+    erros.push('rastreio.bisturiExpress: { abrirMax?, releituraMax? } (inteiros positivos)');
+  }
+  const beApi = ehObjeto(be) ? be.api : undefined;
+  if (beApi !== undefined && (!ehObjeto(beApi) || typeof beApi.base !== 'string' || !/^https:\/\/[^\s/]+\/?$/.test(beApi.base)
+    || !inteiroPositivo(beApi.porRodada) || beApi.porRodada > 30
+    || (beApi.intervaloMs !== undefined && !(Number.isInteger(beApi.intervaloMs) && beApi.intervaloMs >= 1000)))) {
+    // Teto do desenho: o servidor da API própria é frágil (no máximo 30 por rodada, ao menos 1 s entre consultas).
+    erros.push('rastreio.bisturiExpress.api: { base: https://…, porRodada? (1 a 30), intervaloMs? (≥ 1000) }');
+  }
+
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
   const config = {
@@ -164,6 +177,7 @@ export function validarConfig(obj) {
     if (raia !== undefined) config.rastreio.raia = { prefixo: raia.prefixo, status: [...(raia.status ?? RAIA_STATUS_PADRAO)] };
     if (amazon !== undefined) config.rastreio.amazon = { marketplaceId: amazon.marketplaceId ?? AMAZON_MARKETPLACE_PADRAO };
     if (magalu !== undefined) config.rastreio.magalu = { prefixo: magalu.prefixo };
+    if (be !== undefined) config.rastreio.bisturiExpress = structuredClone(be);
   }
   return config;
 }

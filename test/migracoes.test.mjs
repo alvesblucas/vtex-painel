@@ -117,3 +117,13 @@ test('0012: rastreio ganha na_agencia_em e nasce a tabela credenciais', async ()
   assert.ok(cols('rastreio').includes('na_agencia_em'));
   assert.deepEqual(cols('credenciais'), ['nome', 'valor', 'atualizado']);
 });
+
+test('0013: noites_sem_baixa, be_vistos e be_noites', async () => {
+  const db = await criarD1Falso();
+  const cols = (await db.prepare('PRAGMA table_info(rastreio)').all()).results.map((c) => c.name);
+  assert.ok(cols.includes('noites_sem_baixa'));
+  const vistos = (await db.prepare('PRAGMA table_info(be_vistos)').all()).results.map((c) => c.name);
+  assert.deepEqual(vistos, ['pedido_id', 'criado']);
+  const noites = (await db.prepare('PRAGMA table_info(be_noites)').all()).results.map((c) => c.name);
+  assert.deepEqual(noites, ['dia', 'lote', 'relido']);
+});

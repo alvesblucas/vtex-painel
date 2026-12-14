@@ -1,0 +1,256 @@
+{
+ "pedidos": [
+  {
+   "orderId": "p1",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p1",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express NIT",
+      "shippingEstimateDate": "2026-12-10T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS NIT",
+      "trackingNumber": "69343894",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343894",
+      "invoiceNumber": "403300",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": {
+       "finished": true,
+       "status": "ok",
+       "deliveredDate": "2026-12-10T19:00:00Z",
+       "data": [
+        {
+         "createDate": "2026-12-10T23:03:00Z",
+         "lastChange": "2026-12-10T23:03:00Z"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p2",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p2",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express SG",
+      "shippingEstimateDate": "2026-12-11T02:59:59Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS SG",
+      "trackingNumber": "69343900",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343900",
+      "invoiceNumber": "403301",
+      "issuanceDate": "2026-12-09T15:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p3",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p3",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "pickup-in-point",
+      "selectedSla": "Retirada na loja",
+      "shippingEstimateDate": "2026-12-10T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS SG",
+      "trackingNumber": "69343894",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343894",
+      "invoiceNumber": "403300",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p4",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p4",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Total Express",
+      "shippingEstimateDate": "2026-12-14T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "TOTAL EXPRESS",
+      "trackingNumber": "69343894",
+      "trackingUrl": "https://tracking.totalexpress.com.br/x",
+      "invoiceNumber": "403300",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p5",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p5",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express RJ",
+      "shippingEstimateDate": "2026-12-11T19:00:00Z"
+     },
+     {
+      "selectedDeliveryChannel": "pickup-in-point",
+      "selectedSla": "Retirada na loja",
+      "shippingEstimateDate": "2026-12-10T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS RJ",
+      "trackingNumber": "69343901",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343901",
+      "invoiceNumber": "403302",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p6",
+   "status": "canceled",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p6",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express NIT",
+      "shippingEstimateDate": "2026-12-10T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS NIT",
+      "trackingNumber": "69343902",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343902",
+      "invoiceNumber": "403303",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p7",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p7",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express NIT",
+      "shippingEstimateDate": "2026-12-08T15:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS NIT",
+      "trackingNumber": "69343903",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343903",
+      "invoiceNumber": "403304",
+      "issuanceDate": "2026-12-09T12:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  },
+  {
+   "orderId": "p8",
+   "status": "invoiced",
+   "affiliateId": "VNC",
+   "salesChannel": "1",
+   "marketplaceOrderId": "VNC-p8",
+   "creationDate": "2026-12-08T15:00:00Z",
+   "shippingData": {
+    "logisticsInfo": [
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express Plus",
+      "shippingEstimateDate": "2026-12-12T19:00:00Z"
+     },
+     {
+      "selectedDeliveryChannel": "delivery",
+      "selectedSla": "Bisturi Express NIT",
+      "shippingEstimateDate": "2026-12-11T19:00:00Z"
+     }
+    ]
+   },
+   "packageAttachment": {
+    "packages": [
+     {
+      "courier": "BISTURI EXPRESS NIT",
+      "trackingNumber": "69343904",
+      "trackingUrl": "http://rastreamento.bisturi.com.br/#/tracking/69343904",
+      "invoiceNumber": "403305",
+      "issuanceDate": "2026-12-09T13:00:00Z",
+      "courierStatus": null
+     }
+    ]
+   }
+  }
+ ]
+}

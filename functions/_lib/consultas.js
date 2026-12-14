@@ -296,7 +296,8 @@ export async function despachoFaturadosRecentes(db, desdeDia) {
   const { results } = await db
     .prepare(
       `SELECT h.pedido_id, h.marketplace, h.compra, h.prazo, h.prazo_fonte, h.faturado,
-              r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em
+              r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em,
+              r.estado AS ras_estado, r.noites_sem_baixa, r.previsao, r.nf_emissao
        FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
        WHERE h.dia >= ? ORDER BY h.faturado DESC, h.pedido_id DESC`,
     )
@@ -418,28 +419,42 @@ export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque 
 }
 
 // Rastreio da Intelipost: cartões e lista (sem histórico) e a busca do atendimento por pedido/NF.
-const CAMPOS_LISTA_RASTREIO = 'pedido_id, canal, transportadora, nf, nf_emissao, situacao, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado';
+const CAMPOS_LISTA_RASTREIO = "pedido_id, canal, transportadora, nf, nf_emissao, situacao, estado, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado, coletado_em, fonte, noites_sem_baixa, (historico LIKE '%Baixa no Winthor%') AS tem_baixa";
+const FONTE_BE = 'bisturi_express';
+
+// Situação, rótulo e atraso: a Bisturi Express segue as noites sem baixa (situacaoBE); as outras, a previsão.
+function situacaoDaLinha(l, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso, situacaoBE, rotulosBE }) {
+  if (l.fonte === FONTE_BE && situacaoBE) {
+    const be = situacaoBE(l, agoraMs, fuso);
+    return { be, rotulo: rotulosBE[be] ?? be, atrasado: be === 'atrasado', entregue_com_atraso: false };
+  }
+  return { be: null, rotulo: rotulos[l.situacao] ?? l.situacao, atrasado: atrasado(l, agoraMs), entregue_com_atraso: entregueComAtraso(l) };
+}
 const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito', 'fora', 'entregue'];
 
-export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso, horasUteis }) {
+export async function rastreioResumo(db, agoraMs, fuso, regras) {
+  const { horasUteis, baixaDoUltimoLote } = regras;
   const { results } = await db.prepare(`SELECT ${CAMPOS_LISTA_RASTREIO} FROM rastreio WHERE situacao != 'cancelado'`).all();
   const dia = (ms) => new Date(ms + fuso * HORA_MS).toISOString().slice(0, 10);
   const hoje = dia(agoraMs);
-  const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && dia(Date.parse(l.entregue_em)) === hoje;
+  // A baixa da Bisturi Express chega no lote das 20h: a do último lote conta como de hoje até a releitura seguinte.
+  const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && (dia(Date.parse(l.entregue_em)) === hoje
+    || (l.fonte === FONTE_BE && Number(l.tem_baixa) === 1 && baixaDoUltimoLote && baixaDoUltimoLote(l.entregue_em, agoraMs, fuso)));
   const linhas = results.filter((l) => l.situacao !== 'entregue' || entregueHoje(l));
   // alerta = atrasado OU problema (sem contar duas vezes): é o número da sub-aba.
   const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0, alerta: 0 };
   const pedidos = linhas.map((l) => {
-    const atr = atrasado(l, agoraMs);
+    const sit = situacaoDaLinha(l, agoraMs, fuso, regras);
+    const atr = sit.atrasado;
     if (l.situacao in contagem) contagem[l.situacao]++;
     if (atr) contagem.atrasado++;
     if (atr || l.situacao === 'problema') contagem.alerta++;
     if (entregueHoje(l)) contagem.entregues_hoje++;
     return {
       pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: l.situacao,
-      rotulo: rotulos[l.situacao] ?? l.situacao, ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em,
-      previsao: l.previsao ?? l.previsao_original, atrasado: atr, entregue_com_atraso: entregueComAtraso(l),
-      nf_emissao: l.nf_emissao, consultado: l.consultado,
+      rotulo: sit.rotulo, ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em,
+      previsao: l.previsao ?? l.previsao_original, atrasado: atr, entregue_com_atraso: sit.entregue_com_atraso,
+      nf_emissao: l.nf_emissao, consultado: l.consultado, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em,
       horas_uteis: l.situacao === 'aguardando' && l.nf_emissao && horasUteis
         ? Math.round(horasUteis(Date.parse(l.nf_emissao), agoraMs) * 10) / 10 : null,
     };
@@ -452,7 +467,7 @@ export async function rastreioResumo(db, agoraMs, fuso, { rotulos, atrasado, ent
 }
 
 
-export async function rastreioBusca(db, texto, agoraMs, { rotulos, atrasado, entregueComAtraso }) {
+export async function rastreioBusca(db, texto, agoraMs, regras, fuso = -3) {
   const q = String(texto ?? '').trim();
   if (q.replace(/[%_\s]/g, '').length < 4) return [];
   const semZeros = q.replace(/^0+/, '');
@@ -465,11 +480,11 @@ export async function rastreioBusca(db, texto, agoraMs, { rotulos, atrasado, ent
     )
     .bind(`${like}%`, `%${like}%`, semZeros, semZeros)
     .all();
-  return results.map((l) => ({
+  return results.map((l) => ({ l, sit: situacaoDaLinha(l, agoraMs, fuso, regras) })).map(({ l, sit }) => ({
     pedido_id: l.pedido_id, numero_mkt: l.numero_mkt, canal: l.canal, transportadora: l.transportadora, metodo: l.metodo, nf: l.nf,
-    situacao: l.situacao, rotulo: rotulos[l.situacao] ?? l.situacao, estado_rotulo: l.estado_rotulo,
+    situacao: l.situacao, rotulo: sit.rotulo, estado_rotulo: l.estado_rotulo, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em,
     ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em, previsao: l.previsao ?? l.previsao_original,
-    atrasado: atrasado(l, agoraMs), entregue_com_atraso: entregueComAtraso(l), entregue_em: l.entregue_em,
+    atrasado: sit.atrasado, entregue_com_atraso: sit.entregue_com_atraso, entregue_em: l.entregue_em,
     link: l.link, comprovante: l.comprovante, historico: JSON.parse(l.historico || '[]'), nf_emissao: l.nf_emissao, consultado: l.consultado,
   }));
 }

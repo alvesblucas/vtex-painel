@@ -155,3 +155,29 @@ test('rastreio.magalu: prefixo obrigatório, inválido e ausente', () => {
   delete o.rastreio.magalu;
   assert.equal('magalu' in validarConfig(o).rastreio, false);
 });
+
+test('rastreio.bisturiExpress: objeto, tetos opcionais e ausente', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: [], bisturiExpress: {} };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress, {});
+  o.rastreio.bisturiExpress = { abrirMax: 50, releituraMax: 100 };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress, { abrirMax: 50, releituraMax: 100 });
+  for (const be of ['x', { abrirMax: 0 }, { abrirMax: 'x' }, { releituraMax: 1.5 }]) {
+    o.rastreio.bisturiExpress = be;
+    assert.throws(() => validarConfig(o), /rastreio\.bisturiExpress:/);
+  }
+  delete o.rastreio.bisturiExpress;
+  assert.equal('bisturiExpress' in validarConfig(o).rastreio, false);
+});
+
+test('rastreio.bisturiExpress.api: base https, tetos opcionais', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: [], bisturiExpress: { api: { base: 'https://api.exemplo.com.br' } } };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress.api, { base: 'https://api.exemplo.com.br' });
+  o.rastreio.bisturiExpress.api = { base: 'https://api.exemplo.com.br', porRodada: 10, intervaloMs: 3000 };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress.api, { base: 'https://api.exemplo.com.br', porRodada: 10, intervaloMs: 3000 });
+  for (const api of ['x', {}, { base: 'http://api.exemplo.com.br' }, { base: 'https://a.b', porRodada: 0 }, { base: 'https://a.b', intervaloMs: -1 }, { base: 'https://a.b', porRodada: 31 }, { base: 'https://a.b', intervaloMs: 999 }]) {
+    o.rastreio.bisturiExpress.api = api;
+    assert.throws(() => validarConfig(o), /rastreio\.bisturiExpress\.api:/);
+  }
+});

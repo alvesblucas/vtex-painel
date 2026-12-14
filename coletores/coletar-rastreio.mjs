@@ -28,9 +28,9 @@ const emissao = (p) => Math.min(...(p.packageAttachment?.packages ?? []).map((k)
 const notaFiscal = (p) => (p.packageAttachment?.packages ?? []).map((k) => k.invoiceNumber).find(Boolean) ?? null;
 
 // Faturados de todos os canais, um dia de criação por consulta (a OMS para em 30 páginas de 100).
-async function listarFaturados(vtex, agoraMs) {
+export async function listarFaturados(vtex, agoraMs, dias = LISTA_DIAS) {
   const saida = new Map();
-  for (let dia = agoraMs - LISTA_DIAS * DIA_MS; dia < agoraMs; dia += DIA_MS) {
+  for (let dia = agoraMs - dias * DIA_MS; dia < agoraMs; dia += DIA_MS) {
     for (let pagina = 1; pagina <= PAGINAS; pagina++) {
       const q = new URLSearchParams({
         f_creationDate: `creationDate:[${iso(dia)} TO ${iso(Math.min(dia + DIA_MS, agoraMs) - 1)}]`,

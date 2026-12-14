@@ -81,7 +81,7 @@ test('contagens: atrasado só não entregue; entregue hoje com atraso conta só 
   assert.equal(typeof ag.horas_uteis, 'number');
   assert.ok(ag.horas_uteis > 0);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'TR-01').horas_uteis, null);
-  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado', 'horas_uteis'];
+  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado', 'horas_uteis', 'fonte', 'be', 'coletado_em'];
   for (const p of corpo.pedidos) assert.deepEqual(Object.keys(p).sort(), [...permitidos].sort());
   assert.ok('atualizado' in corpo);
 });
@@ -119,4 +119,68 @@ test('contagem.alerta: pedido em problema e atrasado conta uma vez', async () =>
   assert.equal(corpo.contagem.atrasado, 2);
   assert.equal(corpo.contagem.problema, 1);
   assert.equal(corpo.contagem.alerta, 2);
+});
+
+// ---------- Bisturi Express ----------
+import { rastreioResumo, rastreioBusca } from '../functions/_lib/consultas.js';
+
+const AGORA_BE = Date.parse('2026-12-12T12:00:00Z');
+async function cenarioBE() {
+  const db = await banco();
+  const be = (id, extra) => linha(db, id, {
+    transportadora: 'Bisturi Express NIT', metodo: 'Bisturi Express NIT', estado: 'em_entrega', estado_rotulo: 'Em entrega',
+    situacao: 'transito', ultimo_evento: null, ultimo_evento_em: null, historico: '[]', fonte: 'bisturi_express',
+    link: 'https://rastreamento.bisturi.com.br/#/tracking/1', nf_emissao: '2026-12-08T13:00:00Z',
+    previsao: '2026-12-09T19:00:00Z', previsao_original: '2026-12-09T19:00:00Z', noites_sem_baixa: 0, ...extra,
+  });
+  await be('BE-0', {});
+  await be('BE-1', { noites_sem_baixa: 1 });
+  await be('BE-2', { noites_sem_baixa: 2 });
+  const baixa = (em) => ({ situacao: 'entregue', estado: 'entregue', estado_rotulo: 'Entregue', entregue_em: em, finalizado: em,
+    ultimo_evento: 'Baixa no Winthor', ultimo_evento_em: em, historico: JSON.stringify([{ em, estado: 'entregue', mensagem: 'Baixa no Winthor' }]) });
+  await be('BE-E11', baixa('2026-12-11T23:03:00Z'));
+  await be('BE-E10', baixa('2026-12-10T23:03:00Z'));
+  await linha(db, 'IP-ATR', { previsao: '2026-12-11T19:00:00Z' });
+  return db;
+}
+
+test('resumo com Bisturi Express: noites mandam no atrasado, baixa do último lote conta como de hoje', async () => {
+  const db = await cenarioBE();
+  const { contagem, pedidos } = await rastreioResumo(db, AGORA_BE, -3, rastreio.REGRAS);
+  assert.equal(contagem.transito, 4);
+  assert.equal(contagem.atrasado, 2);
+  assert.equal(contagem.alerta, 2);
+  assert.equal(contagem.entregues_hoje, 1);
+  const p = Object.fromEntries(pedidos.map((x) => [x.pedido_id, x]));
+  assert.equal(p['IP-ATR'].atrasado, true);
+  assert.equal(p['IP-ATR'].be, null);
+  assert.equal(p['BE-2'].atrasado, true);
+  assert.equal(p['BE-2'].be, 'atrasado');
+  assert.equal(p['BE-1'].be, 'sem_baixa');
+  assert.equal(p['BE-1'].rotulo, 'Sem baixa');
+  assert.equal(p['BE-0'].atrasado, false);
+  assert.equal(p['BE-0'].rotulo, 'Em entrega');
+  assert.equal(p['BE-0'].fonte, 'bisturi_express');
+  assert.equal(p['BE-E11'].entregue_com_atraso, false);
+  assert.ok(!('BE-E10' in p));
+});
+
+test('busca de um Bisturi Express traz be, fonte, link e a baixa no histórico', async () => {
+  const db = await cenarioBE();
+  const [r] = await rastreioBusca(db, 'BE-E11', AGORA_BE, rastreio.REGRAS, -3);
+  assert.equal(r.be, 'entregue');
+  assert.equal(r.fonte, 'bisturi_express');
+  assert.equal(r.link, 'https://rastreamento.bisturi.com.br/#/tracking/1');
+  assert.equal(r.historico[0].mensagem, 'Baixa no Winthor');
+  assert.equal(r.entregue_com_atraso, false);
+});
+
+test('entregue só pela API ontem não conta como entregue hoje', async () => {
+  const db = await banco();
+  await linha(db, 'BE-API', { transportadora: 'Bisturi Express NIT', fonte: 'bisturi_express', situacao: 'entregue', estado: 'entregue',
+    entregue_em: '2026-12-11T15:00:00.000Z', finalizado: '2026-12-11T16:00:00.000Z', previsao: '2026-12-11T19:00:00Z', nf_emissao: '2026-12-10T13:00:00Z',
+    historico: JSON.stringify([{ em: '2026-12-11T15:00:00.000Z', estado: 'entregue', mensagem: 'Entregue (Bisturi Express)' }]) });
+  const { contagem, pedidos } = await rastreioResumo(db, AGORA_BE, -3, rastreio.REGRAS);
+  assert.equal(contagem.entregues_hoje, 0);
+  assert.equal(pedidos.length, 0);
 });

@@ -4,6 +4,7 @@
 // campo do marketplace, o prazo é null.
 
 import { dentroDoExpediente } from '../public/js/expediente.js';
+import { situacaoBE } from './bisturi-express-regras.mjs';
 
 const HORA_MS = 3600 * 1000;
 const DIA_MS = 24 * HORA_MS;
@@ -144,6 +145,11 @@ const RAS_COLETADO = new Set(['transito', 'saiu', 'entregue']);
 // Magalu (fonte 'magalu', não cancelado): etapas da agência (coletaDaMagalu); com dado velho, alerta vira magalu_sem_dado.
 export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca = false } = {}) {
   const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
+  // Bisturi Express (entrega própria): situação pelas noites sem baixa, antes do "coletado"; alertas ficam visíveis.
+  if (p.fonte === 'bisturi_express' && p.ras_situacao !== 'cancelado') {
+    const be = situacaoBE({ situacao: p.ras_situacao, estado: p.ras_estado, noites_sem_baixa: p.noites_sem_baixa, previsao: p.previsao, nf_emissao: p.nf_emissao }, agoraMs, fusoHoras);
+    if (be !== 'cancelado') return { situacao: `be_${be}`, visivel: be === 'sem_baixa' || be === 'atrasado' ? true : visivel };
+  }
   if (p.coletado_em || RAS_COLETADO.has(p.ras_situacao)) return { situacao: 'coletado', visivel };
   if (p.fonte === 'magalu' && p.ras_situacao !== 'cancelado') {
     const m = coletaDaMagalu(p, agoraMs, fusoHoras, fresca);
