@@ -184,3 +184,59 @@ integração rodou** e a baixa não veio.
 - Nomes exatos das situações novas na aba Marketplaces.
 - Testes: regras puras (identificação BE, situações com/sem releitura, dia útil, cancelado, retirada), rodada com
   dependências falsas (como os coletores existentes).
+
+## Adendo 14/12 (tarde): API própria como complemento (escolha do usuário: A)
+O usuário testou e a API de Alcântara voltou. Uma consulta (`GET https://api.bisturi.com.br/api/v1/order/tracking/69343776`)
+respondeu em 0,6 s com:
+- `orderWeb` = pedido da VTEX (`1683201043633-01`);
+- `invoiceNumber`;
+- `status[]` = `{status, date, hour, minute}`, do mais novo para o mais velho: `REALIZADO`, `FATURADO`, `DESPACHADO`
+  (`date` com hora, ex. 14/12 08:46 local) e `ENTREGUE` (só o dia, `date` = meia-noite local, `hour` null);
+- dados pessoais (`customerName`, `customerId`) que **nunca** são lidos para fora da resposta nem gravados.
+
+O que a VTEX não tem: a **hora do despacho** (saída no carregamento) e o **entregue no mesmo dia** (a VTEX só recebe a
+baixa no lote das ~20h).
+
+**Desenho (A):** a VTEX continua como base, com tudo do desenho acima. A API entra como complemento, com limite
+rígido para não derrubar o servidor (ele caiu com ~25 consultas seguidas e também serve a página de rastreio dos
+clientes).
+
+**Quais pedidos e com que limite**
+- Só linhas BE abertas com dia de referência nos últimos 15 dias.
+- No máximo **30 consultas por rodada**, **uma por vez**, com **2 s** entre elas e timeout de 10 s.
+- Na primeira falha da rodada (timeout, erro de rede ou 5xx), **para de consultar** até a próxima rodada.
+- Prioridade:
+  1. os ainda sem despacho, com a consulta mais antiga primeiro;
+  2. depois os despachados sem entregue.
+- Cada pedido é consultado no máximo a cada 60 min.
+
+**Como liga a resposta ao pedido**
+- O código consultado é o `trackingNumber` da NF na VTEX, tirado do `link`.
+- A resposta só vale se `orderWeb` = `pedido_id`. Senão é ignorada e contada.
+
+**Como a resposta muda a linha**
+- `DESPACHADO`:
+  - `coletado_em` = a hora do despacho, `situacao` = `saiu` e estado `saiu`, com o rótulo "Saiu para entrega";
+  - se a hora vier em `hour`/`minute`, usa o horário local; senão usa o próprio `date`.
+- Só `FATURADO`/`REALIZADO`: estado `aguardando_saida`, rótulo "Aguardando saída", e `situacao` segue `transito`.
+- `ENTREGUE`:
+  - `situacao` = `entregue`;
+  - `entregue_em` = o meio-dia local do dia informado. A API não dá a hora, e o meio-dia evita que a conversão de fuso
+    jogue a data para o dia errado.
+  - `finalizado` = agora.
+  - Se depois vier a baixa da VTEX, prevalece o `createDate` dela só para `entregue_em`.
+- Status desconhecido: vai ao histórico com o texto original e é contado no log.
+- O histórico ganha os eventos da API, com as mensagens:
+  - "Pedido realizado"
+  - "Faturado"
+  - "Saiu para entrega"
+  - "Entregue (Bisturi Express)"
+
+**Situações e regra das noites**
+- As situações da TV ganham **Aguardando saída** e **Saiu para entrega**.
+- "Sem baixa" e "Atrasado" continuam pela regra das noites com lote e mandam sobre essas duas.
+- O "entregue" da API encerra o pedido antes do lote.
+
+**API fora do ar ou desligada:** tudo funciona só pela VTEX, como no desenho original, com a situação "Em entrega".
+
+**Config:** `rastreio.bisturiExpress.api = { base, porRodada, intervaloMs }` (opcional). Sem ela, a API fica desligada.
