@@ -4,7 +4,9 @@
 
 **Goal:** os pedidos faturados com entrega Bisturi Express (todos os canais) ganham linha na tabela `rastreio`
 (`fonte = 'bisturi_express'`) e aparecem como Em entrega / Sem baixa / Atrasado / Entregue nas abas Rastreio e
-Marketplaces. O "atrasado" conta só as noites em que o lote da integração do Winthor rodou.
+Marketplaces. O "atrasado" conta só as noites em que o lote da integração do Winthor rodou. A API própria
+(`api.bisturi.com.br`) entra como complemento, com limite rígido: ela traz "Aguardando saída", "Saiu para entrega"
+(com a hora do despacho) e o entregue no mesmo dia.
 
 **Architecture:** no molde de Raia/Amazon/Magalu. Há três partes:
 - regras puras em `bisturi-express-regras.mjs`;
@@ -16,10 +18,18 @@ Migração 0013.
 **Tech Stack:** Node ≥ 22.5 ESM, `node --test`, D1 (`criarD1Falso` nos testes), OMS da VTEX via `criarVtex` (só GET),
 Cloudflare Pages Functions.
 
-**Spec:** `docs/superpowers/specs/2026-12-14-rastreio-bisturi-express-design.md` (aprovado pelo usuário em 14/12).
+**Spec:** `docs/superpowers/specs/2026-12-14-rastreio-bisturi-express-design.md`, aprovado pelo usuário em 14/12, com o
+**Adendo da API própria** (escolha A).
 
 ## Global Constraints
-- **Só VTEX, só GET** (`vtex.get`). Nenhuma chamada a `api.bisturi.com.br` nem a qualquer host de Alcântara.
+- **Só GET.**
+  - A VTEX é a base.
+  - A API própria só em `GET {base}/api/v1/order/tracking/{código}`, uma por vez, com no máximo `porRodada` (padrão 30)
+    consultas por rodada e `intervaloMs` (padrão 2000) entre elas.
+  - Timeout de 10 s. Na 1ª falha da rodada (timeout, rede ou 5xx), para a API até a próxima rodada. Sem retentativa.
+  - Cada pedido é consultado no máximo a cada 60 min.
+- Da resposta da API só se leem `orderWeb` e `status[]` (`status`, `date`, `hour`, `minute`). `customerName`,
+  `customerId` e `amount` nunca saem da função que interpreta a resposta.
 - Do pedido da OMS só se leem: `orderId`, `status`, `affiliateId`, `salesChannel`, `marketplaceOrderId`,
   `creationDate`, `shippingData.logisticsInfo[].{selectedDeliveryChannel, selectedSla, shippingEstimateDate}`,
   `packageAttachment.packages[].{courier, trackingNumber, trackingUrl, invoiceNumber, issuanceDate, courierStatus}`.
@@ -33,7 +43,7 @@ Cloudflare Pages Functions.
 - Situação BE: `noites_sem_baixa` 0 → Em entrega · 1 → Sem baixa · ≥ 2 → Atrasado. "Sem baixa" e "Atrasado" só valem
   quando o dia de referência está nos **últimos 15 dias** (hoje e os 14 anteriores, `JANELA_ALERTA_DIAS = 15`). Fora
   disso, a situação é Em entrega.
-- Rótulos (cópia exata): `em_entrega` "Em entrega", `sem_baixa` "Sem baixa", `atrasado` "Atrasado", `entregue`
+- Rótulos (cópia exata): `em_entrega` "Em entrega", `aguardando_saida` "Aguardando saída", `saiu` "Saiu para entrega", `sem_baixa` "Sem baixa", `atrasado` "Atrasado", `entregue`
   "Entregue", `cancelado` "Cancelado". Evento da baixa: "Baixa no Winthor". Aviso da gaveta: "A hora da entrega não vem
   do Winthor. Baixa vista em dd/mm."
 - A migração é **permitida** (seção "Regra das situações" do spec, que prevalece sobre o "sem migração" do item 4).
@@ -53,8 +63,8 @@ Cloudflare Pages Functions.
    faturamento, então o pedido não nasce "Sem baixa" (Task 1).
 4. **Linha BE com `situacao = 'transito'` na aba Marketplaces:** não pode virar "Coletado" pelo `RAS_COLETADO`. Na aba
    Rastreio, a função genérica `atrasado()` (previsão < agora) não pode marcá-la como atrasada (Tasks 3 e 4).
-5. **Pedido com entrega BE e item de retirada:** é BE. Pedido só de retirada com courier "BISTURI EXPRESS SG" não é,
-   e vai para `be_vistos` (Tasks 1 e 2).
+5. **API de Alcântara fora do ar, lenta ou respondendo outro pedido** (`orderWeb` diferente): a rodada não trava
+   (para na 1ª falha), a VTEX segue gravando, e nenhuma linha muda por resposta de outro pedido (Task 2B).
 
 ---
 
@@ -81,8 +91,11 @@ Cloudflare Pages Functions.
   - `houveLote(baixasIso: string[], dia, fuso) -> boolean`: alguma baixa cai no dia local `dia`;
   - `avancarNoites({noites_sem_baixa, previsao, nf_emissao}, dia, lote, fuso) -> number`: soma 1 quando há `lote` e
     `diaDeReferencia ≤ dia`;
-  - `situacaoBE({situacao, noites_sem_baixa, previsao, nf_emissao}, agoraMs, fuso) -> 'em_entrega' | 'sem_baixa' |
-    'atrasado' | 'entregue' | 'cancelado'`;
+  - `situacaoBE({situacao, estado, noites_sem_baixa, previsao, nf_emissao}, agoraMs, fuso) -> 'em_entrega' |
+    'aguardando_saida' | 'saiu' | 'sem_baixa' | 'atrasado' | 'entregue' | 'cancelado'`.
+    - Na janela de alerta, "Sem baixa" e "Atrasado" mandam.
+    - Fora deles: `estado 'aguardando_saida'` vira `aguardando_saida`, `situacao 'saiu'` vira `saiu`, e o resto
+      `em_entrega`;
   - `baixaDoUltimoLote(entregueIso, agoraMs, fuso) -> boolean`: o dia local da baixa é `noiteDaReleitura(agoraMs)`;
   - `linhaBE(pedido, base, anterior, agoraIso) -> linha`, com:
     - `base = {canal}`;
@@ -135,6 +148,8 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
     - dia `'2026-12-09'` com lote → `0`.
   - `situacaoBE` (agora `2026-12-12T12:00:00Z`, referência 10/12):
     - `noites_sem_baixa` 0 → `em_entrega`, 1 → `sem_baixa`, 3 → `atrasado`, `null` → `em_entrega`;
+    - noites 0 com `estado 'aguardando_saida'` → `aguardando_saida`; com `situacao 'saiu'` → `saiu`;
+      `situacao 'saiu'` com noites 2 → `atrasado`;
     - `situacao 'entregue'` → `entregue`, `'cancelado'` → `cancelado`;
     - referência `2026-11-20` com noites 3 e agora 14/12 → `em_entrega` (fora dos 15 dias);
     - referência `2026-11-30` com agora 14/12 → `atrasado` (14 dias atrás ainda conta).
@@ -258,6 +273,73 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
 - [ ] **Step 4:** os testes passam, e o `npm test` fica verde.
 - [ ] **Step 5:** commit `feat(bisturi-express): coletor da entrega própria pela OMS`.
 
+### Task 2B: API própria (Alcântara) como complemento
+
+**Files:**
+- Create: `coletores/bisturi-api.mjs` (cliente + interpretação da resposta)
+- Modify: `coletores/config.mjs` (`rastreio.bisturiExpress.api`), `coletores/coletar-bisturi-express.mjs` (passo 3B)
+- Test: `test/bisturi-api.test.mjs`, `test/config.test.mjs`, `test/coletar-bisturi-express.test.mjs`
+
+**Interfaces:**
+- Produces:
+  - `criarBisturiApi({ base, fetch, esperar, intervaloMs = 2000 }) -> { consultar(codigo): Promise<resposta|null> }`:
+    - 404 → `null`;
+    - timeout (10 s), rede ou 5xx → lança erro com `indisponivel = true`;
+    - espera `intervaloMs` **antes** de cada consulta, menos a 1ª.
+  - `eventosDaApi(resposta, fuso) -> {orderWeb, eventos: [{em, estado, mensagem}], despachado_em, entregue_dia, semRegra: string[]}`:
+    - devolve só esses campos;
+    - `em`: com `hour`/`minute` = dia local de `date` + hora local; sem eles, o próprio `date`;
+    - `entregue_dia` = `'YYYY-MM-DD'` local de `ENTREGUE`.
+  - `aplicarApi(linha, eventosApi, agoraIso, fuso) -> linha`, com:
+    - `DESPACHADO` → `coletado_em` = `despachado_em`, `situacao 'saiu'`, `estado 'saiu'`, `estado_rotulo` "Saiu
+      para entrega";
+    - só `FATURADO`/`REALIZADO` → `estado 'aguardando_saida'`, rótulo "Aguardando saída", `situacao` mantida;
+    - `ENTREGUE` → `situacao 'entregue'`, `entregue_em` = meio-dia local do dia, `finalizado` = agora;
+    - `historico` = união dos eventos da API e da baixa VTEX, sem repetir, do mais novo para o mais velho, até 20;
+    - linha já entregue pela VTEX não volta atrás.
+  - Config: `api` opcional, `{ base: 'https://…', porRodada?: inteiro>0, intervaloMs?: inteiro≥0 }`.
+  - Coletor:
+    - `deps.bisturiApi` (null quando `api` ausente);
+    - a linha ganha a coluna `consultado` para o controle de 60 min (já existe);
+    - o resumo ganha `api: {consultas, ok, ignoradas, parou: boolean}`;
+    - o log ganha `, API: N consultas (N ok)` e `, API parou: <motivo curto>` quando falhar.
+
+- [ ] **Step 1: Testes que falham**
+  - `eventosDaApi` da resposta real (fixture `test/fixtures/be-api-69343776.json`, com `customerName` e
+    `customerId` trocados por "X"):
+    - `orderWeb` `1683201043633-01`;
+    - `despachado_em` `2026-12-14T11:46:26.000Z`;
+    - `FATURADO` em `2026-12-14T10:59:00.000Z` (07:59 local);
+    - `entregue_dia` `2026-12-14`;
+    - `JSON.stringify` do retorno não contém "customer" nem "amount".
+  - Status `EXTRAVIADO` → vai a `semRegra` e ao histórico com o texto original.
+  - `aplicarApi`:
+    - linha em entrega + `DESPACHADO` → `saiu` com `coletado_em`;
+    - `+ENTREGUE` → `entregue_em` `2026-12-14T15:00:00.000Z` e `finalizado`;
+    - linha já entregue pela VTEX continua com o `entregue_em` da VTEX.
+  - Cliente:
+    - 3 consultas → `esperar` chamado 2× com 2000;
+    - 404 → `null`;
+    - 503 → `indisponivel`;
+    - timeout → `indisponivel`;
+    - a URL é `{base}/api/v1/order/tracking/69343776`.
+  - Coletor:
+    - com 3 abertas e `porRodada: 2` → só 2 consultas, os sem despacho primeiro;
+    - consultado há 30 min → não consulta de novo;
+    - 1ª consulta `indisponivel` → nenhuma outra consulta, a rodada termina `ok` e grava o que veio da VTEX, e o log
+      tem "API parou";
+    - `orderWeb` diferente do `pedido_id` → linha intacta e `ignoradas` 1;
+    - sem `api` na config → nenhuma chamada à API;
+    - código tirado do `link` (`…/#/tracking/69343776`); link ausente → não consulta;
+    - ENTREGUE pela API antes do lote → finalizada, e não entra no incremento de noites.
+- [ ] **Step 2:** os testes falham (FAIL).
+- [ ] **Step 3:** implementar.
+  - No coletor, o passo 3B vem depois da releitura e antes do passo 4 (noites).
+  - Só linhas abertas com dia de referência nos últimos 15 dias.
+  - Ordem: `estado != 'saiu'` primeiro, depois `consultado` mais antigo.
+- [ ] **Step 4:** os testes passam, e o `npm test` fica verde.
+- [ ] **Step 5:** commit `feat(bisturi-express): despacho e entregue pela API própria, com limite`.
+
 ### Task 3: Aba Rastreio (rota, resumo, lista, filtro e gaveta)
 
 **Files:**
@@ -305,8 +387,9 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
 - [ ] **Step 2:** os testes falham (FAIL).
 - [ ] **Step 3:** implementar.
   - Na ordem da lista (`ORDEM_RASTREIO`), BE segue a `situacao` da coluna.
-  - O `pilulasRastreio` usa `PILULA_BE = {em_entrega:'fora', sem_baixa:'aviso', atrasado:'erro', entregue:'ok',
-    cancelado:'fora'}` quando `r.be` existir.
+  - O `pilulasRastreio` usa `PILULA_BE = {em_entrega:'fora', aguardando_saida:'fora', saiu:'ok', sem_baixa:'aviso',
+    atrasado:'erro', entregue:'ok', cancelado:'fora'}`. A coluna "Último evento" de `saiu` mostra "saiu às hh:mm"
+    (`coletado_em`), e a gaveta mostra "Saiu para entrega em dd/mm hh:mm". quando `r.be` existir.
 - [ ] **Step 4:** os testes passam, e o `npm test` fica verde.
 - [ ] **Step 5:** commit `feat(bisturi-express): entrega própria na aba Rastreio`.
 
@@ -328,6 +411,8 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
     - `be_em_entrega` e `be_entregue` seguem `faturadoVisivel`;
     - `be_sem_baixa` e `be_atrasado` ficam com `visivel: true`;
     - `cancelado` segue o comportamento antigo.
+  - `be_aguardando_saida` "Aguardando saída" (aviso) e `be_saiu` "Saiu para entrega" (ok), com a mesma
+    visibilidade de `be_em_entrega`.
   - Rótulos: `be_em_entrega` "Em entrega", `be_sem_baixa` "Sem baixa", `be_atrasado` "Entrega atrasada" (para não
     confundir com o "Atrasado" do faturamento), `be_entregue` "Entregue".
   - Pílulas: neutra, aviso, erro e ok, nessa ordem.
@@ -364,7 +449,7 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
   - a baixa no Winthor, ao fechar o carregamento, e o lote das ~20h, de segunda a sábado, que às vezes pula;
   - por que não há hora de entrega;
   - a regra de noites com lote, a janela de 15 dias e as tabelas `be_vistos` e `be_noites`;
-  - que não se chama a API de Alcântara;
+  - a API de Alcântara como complemento (o que traz, os limites, que para na 1ª falha, que nunca grava dado pessoal);
   - o cron das 20:45.
 - Modify: `package.json`, `package-lock.json` e `public/js/versao.js` → `0.18.0`
 - Modify: `docs/superpowers/specs/2026-12-14-rastreio-bisturi-express-design.md`, com o status "aprovado (14/12)"
@@ -385,7 +470,7 @@ CREATE TABLE be_noites (dia TEXT PRIMARY KEY, lote INTEGER NOT NULL, relido TEXT
    - tag `v0.18.0` e `PAINEL_VERSAO=v0.18.0` no `bisturi-automacoes`;
    - deploy (`painel-deploy.yml`) e conferência da migração 0013 no D1 remoto.
 2. PR da instância (`bisturi-automacoes`, clone novo no scratchpad):
-   - `painel/config.json`: `rastreio.bisturiExpress {}` e `agenda.bisturi_express {horasMax: 26}`;
+   - `painel/config.json`: `rastreio.bisturiExpress { api: { base: "https://api.bisturi.com.br" } }` e `agenda.bisturi_express {horasMax: 26}`;
    - `painel-despacho.yml`: passo "Coletar rastreio da Bisturi Express" depois do da Magalu, com o mesmo `if`,
      `timeout-minutes: 3` e env com `VTEX_*` + `CF_*`;
    - cron extra `45 23 * * *`, que roda **só** esse passo (condição por `github.event.schedule`, como o da Magalu);
