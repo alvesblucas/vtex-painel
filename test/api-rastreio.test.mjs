@@ -174,3 +174,13 @@ test('busca de um Bisturi Express traz be, fonte, link e a baixa no histórico',
   assert.equal(r.historico[0].mensagem, 'Baixa no Winthor');
   assert.equal(r.entregue_com_atraso, false);
 });
+
+test('entregue só pela API ontem não conta como entregue hoje', async () => {
+  const db = await banco();
+  await linha(db, 'BE-API', { transportadora: 'Bisturi Express NIT', fonte: 'bisturi_express', situacao: 'entregue', estado: 'entregue',
+    entregue_em: '2026-12-11T15:00:00.000Z', finalizado: '2026-12-11T16:00:00.000Z', previsao: '2026-12-11T19:00:00Z', nf_emissao: '2026-12-10T13:00:00Z',
+    historico: JSON.stringify([{ em: '2026-12-11T15:00:00.000Z', estado: 'entregue', mensagem: 'Entregue (Bisturi Express)' }]) });
+  const { contagem, pedidos } = await rastreioResumo(db, AGORA_BE, -3, rastreio.REGRAS);
+  assert.equal(contagem.entregues_hoje, 0);
+  assert.equal(pedidos.length, 0);
+});

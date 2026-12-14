@@ -419,7 +419,7 @@ export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque 
 }
 
 // Rastreio da Intelipost: cartões e lista (sem histórico) e a busca do atendimento por pedido/NF.
-const CAMPOS_LISTA_RASTREIO = 'pedido_id, canal, transportadora, nf, nf_emissao, situacao, estado, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado, coletado_em, fonte, noites_sem_baixa';
+const CAMPOS_LISTA_RASTREIO = "pedido_id, canal, transportadora, nf, nf_emissao, situacao, estado, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado, coletado_em, fonte, noites_sem_baixa, (historico LIKE '%Baixa no Winthor%') AS tem_baixa";
 const FONTE_BE = 'bisturi_express';
 
 // Situação, rótulo e atraso: a Bisturi Express segue as noites sem baixa (situacaoBE); as outras, a previsão.
@@ -439,7 +439,7 @@ export async function rastreioResumo(db, agoraMs, fuso, regras) {
   const hoje = dia(agoraMs);
   // A baixa da Bisturi Express chega no lote das 20h: a do último lote conta como de hoje até a releitura seguinte.
   const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && (dia(Date.parse(l.entregue_em)) === hoje
-    || (l.fonte === FONTE_BE && baixaDoUltimoLote && baixaDoUltimoLote(l.entregue_em, agoraMs, fuso)));
+    || (l.fonte === FONTE_BE && Number(l.tem_baixa) === 1 && baixaDoUltimoLote && baixaDoUltimoLote(l.entregue_em, agoraMs, fuso)));
   const linhas = results.filter((l) => l.situacao !== 'entregue' || entregueHoje(l));
   // alerta = atrasado OU problema (sem contar duas vezes): é o número da sub-aba.
   const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0, alerta: 0 };

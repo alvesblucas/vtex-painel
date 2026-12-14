@@ -9,7 +9,7 @@ const cfg = { fusoHoras: -3, canalSite: '1', afiliados: { VNC: 'Venâncio' }, ra
 const DIA = '2026-12-10T12:00:00.000Z'; // 09:00 local: noite a reler = 09/12
 const NOITE = '2026-12-10T23:45:00.000Z'; // 20:45 local: noite = 10/12
 
-function vtexFalsa({ pedidos = FX.pedidos, detalhes = {}, falhaLista = false } = {}) {
+function vtexFalsa({ pedidos = FX.pedidos, detalhes = {}, falhaLista = false, falham = [] } = {}) {
   const chamadas = [];
   return {
     chamadas,
@@ -20,6 +20,7 @@ function vtexFalsa({ pedidos = FX.pedidos, detalhes = {}, falhaLista = false } =
         return { list: pedidos.map((x) => ({ orderId: x.orderId, creationDate: x.creationDate, affiliateId: x.affiliateId })), paging: { pages: 1 } };
       }
       const id = caminho.split('/').pop();
+      if (falham.includes(id)) throw new Error('GET -> 500');
       const p = detalhes[id] ?? pedidos.find((x) => x.orderId === id);
       if (!p) throw new Error('404');
       return structuredClone(p);
@@ -257,4 +258,25 @@ test('releitura da VTEX não apaga o que veio da API', async () => {
   assert.equal(l.situacao, 'saiu');
   assert.equal(l.coletado_em, '2026-12-10T11:46:26.000Z');
   assert.match(l.historico, /Saiu para entrega/);
+});
+
+// ---------- revisão final ----------
+test('releitura cortada avança a cada rodada e fecha a noite quando termina', async () => {
+  const p1Aberto = { pedido_id: 'p1', nf_emissao: '2026-12-09T13:00:00Z' };
+  const { db, deps } = await montar({ linhas: [p1Aberto, { pedido_id: 'p2' }, { pedido_id: 'p7' }], vistos: ['p3', 'p4', 'p5', 'p6', 'p8'] });
+  await rodar(deps, '2026-12-10T23:45:00.000Z', { releituraMax: 1 });
+  await rodar(deps, '2026-12-10T23:50:00.000Z', { releituraMax: 1 });
+  await rodar(deps, '2026-12-10T23:55:00.000Z', { releituraMax: 1 });
+  assert.deepEqual(await todas(db, 'SELECT dia, lote FROM be_noites'), [{ dia: '2026-12-10', lote: 1 }]);
+  assert.equal((await linha(db, 'p2')).noites_sem_baixa, 1);
+  assert.equal((await linha(db, 'p7')).noites_sem_baixa, 1);
+});
+
+test('pedido que sempre falha na OMS não trava a noite dos outros', async () => {
+  const p1Aberto = { pedido_id: 'p1', nf_emissao: '2026-12-09T13:00:00Z' };
+  const { db, deps } = await montar({ vtex: vtexFalsa({ falham: ['p2'] }), linhas: [p1Aberto, { pedido_id: 'p2' }, { pedido_id: 'p7' }], vistos: ['p3', 'p4', 'p5', 'p6', 'p8'] });
+  await rodar(deps, NOITE);
+  assert.deepEqual(await todas(db, 'SELECT dia, lote FROM be_noites'), [{ dia: '2026-12-10', lote: 1 }]);
+  assert.equal((await linha(db, 'p7')).noites_sem_baixa, 1);
+  assert.equal((await linha(db, 'p2')).noites_sem_baixa, 0);
 });

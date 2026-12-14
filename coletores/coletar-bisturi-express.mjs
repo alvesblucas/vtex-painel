@@ -16,7 +16,7 @@ import { canalDe } from './pedidos-regras.mjs';
 import { emissaoNF } from './travados-regras.mjs';
 import {
   ehBisturiExpress, baixaDoPedido, linhaBE, noiteDaReleitura, houveLote, avancarNoites, diaDeReferencia, EVENTO_BAIXA,
-  JANELA_ALERTA_DIAS,
+  JANELA_ALERTA_DIAS, HORA_RELEITURA,
 } from './bisturi-express-regras.mjs';
 import { COLUNAS } from './rastreio-regras.mjs';
 import { criarBisturiApi, codigoDoLink, eventosDaApi, aplicarApi, mesclarHistorico } from './bisturi-api.mjs';
@@ -125,16 +125,21 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
     let relidos = 0;
     let incompleto = false;
     let lote = null;
+    const falharam = new Set();
     if (!jaRelida) {
+      // Quem já foi relido nesta noite (consultado depois das 20:30) não entra de novo: uma releitura cortada pelo teto
+      // continua de onde parou na rodada seguinte.
+      const [h, m] = HORA_RELEITURA.split(':').map(Number);
+      const inicioNoite = Date.parse(`${noite}T00:00:00Z`) - fuso * 3_600_000 + (h * 60 + m) * 60_000;
       const abertas = await d1.consulta(`SELECT * FROM rastreio WHERE fonte = '${FONTE}' AND (finalizado IS NULL
         OR (situacao = 'entregue' AND finalizado >= ? AND historico NOT LIKE ?)) ORDER BY nf_emissao`,
       [iso(agoraMs - API_ENTREGUE_RELER_DIAS * DIA_MS), `%${EVENTO_BAIXA}%`]);
       const anteriores = new Map(abertas.map((a) => [a.pedido_id, a]));
-      const fila = abertas.map((a) => a.pedido_id).filter((id) => !linhas.has(id));
+      const fila = abertas.filter((a) => !linhas.has(a.pedido_id) && !(Date.parse(a.consultado ?? '') >= inicioNoite)).map((a) => a.pedido_id);
       if (fila.length > maxReler) incompleto = true;
-      const falharam = new Set();
+      // Pedido que falhou ao abrir não trava a noite: fica sem a noite nesta rodada (não relido, não soma).
       const relidosP = restante() > 0 ? await abrir(vtex, fila.slice(0, maxReler), { stats, falharam, log }) : [];
-      if (falharam.size || (fila.length && !relidosP.length && restante() <= 0)) incompleto = true;
+      if (fila.length && !relidosP.length && !falharam.size && restante() <= 0) incompleto = true;
       for (const p of relidosP) {
         const b = baixaDoPedido(p);
         if (b) baixas.push(b);
@@ -192,8 +197,13 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
         const antes = await d1.consulta(`SELECT historico FROM rastreio WHERE fonte = '${FONTE}' AND finalizado IS NOT NULL
           AND finalizado >= ?`, [iso(agoraMs - 2 * DIA_MS)]);
         lote = houveLote([...baixas, ...antes.flatMap((r) => baixasDoHistorico(r.historico))], noite, fuso);
-        for (const l of linhas.values()) {
-          if (!l.finalizado) l.noites_sem_baixa = avancarNoites(l, noite, lote, fuso);
+        // Todas as abertas, inclusive as relidas em rodadas anteriores desta noite; as que falharam ficam de fora.
+        const abertasAgora = (await d1.consulta(`SELECT * FROM rastreio WHERE fonte = '${FONTE}' AND finalizado IS NULL`))
+          .filter((r) => !linhas.has(r.pedido_id)).map((r) => [r.pedido_id, ordenada(r)]);
+        for (const [id, l] of [...abertasAgora, ...linhas]) {
+          if (l.finalizado || falharam.has(id)) continue;
+          const n = avancarNoites(l, noite, lote, fuso);
+          if (n !== (Number(l.noites_sem_baixa ?? 0) || 0) || linhas.has(id)) linhas.set(id, { ...l, noites_sem_baixa: n });
         }
       }
     }

@@ -145,8 +145,10 @@ export function validarConfig(obj) {
   }
   const beApi = ehObjeto(be) ? be.api : undefined;
   if (beApi !== undefined && (!ehObjeto(beApi) || typeof beApi.base !== 'string' || !/^https:\/\/[^\s/]+\/?$/.test(beApi.base)
-    || !inteiroPositivo(beApi.porRodada) || (beApi.intervaloMs !== undefined && !(Number.isInteger(beApi.intervaloMs) && beApi.intervaloMs >= 0)))) {
-    erros.push('rastreio.bisturiExpress.api: { base: https://…, porRodada? (inteiro > 0), intervaloMs? (inteiro ≥ 0) }');
+    || !inteiroPositivo(beApi.porRodada) || beApi.porRodada > 30
+    || (beApi.intervaloMs !== undefined && !(Number.isInteger(beApi.intervaloMs) && beApi.intervaloMs >= 1000)))) {
+    // Teto do desenho: o servidor da API própria é frágil (no máximo 30 por rodada, ao menos 1 s entre consultas).
+    erros.push('rastreio.bisturiExpress.api: { base: https://…, porRodada? (1 a 30), intervaloMs? (≥ 1000) }');
   }
 
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
