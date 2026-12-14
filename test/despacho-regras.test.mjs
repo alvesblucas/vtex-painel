@@ -201,3 +201,18 @@ test('magaluFresca conta só minutos de expediente', () => {
   assert.equal(magaluFresca(new Date(agora - 121 * 60000).toISOString(), agora, undefined, -3), false);
   assert.equal(magaluFresca(new Date(agora - 30 * 86400000).toISOString(), agora, exp, -3), false);
 });
+
+test('coletaDoFaturado da Bisturi Express: situação pelas noites, antes do "coletado"', () => {
+  const agora = Date.parse('2026-12-12T12:00:00Z');
+  const be = { fonte: 'bisturi_express', ras_situacao: 'transito', ras_estado: 'em_entrega', previsao: '2026-12-11T02:59:59Z',
+    nf_emissao: '2026-12-09T15:00:00Z', faturado: '2026-12-09T15:00:00Z', prazo: '2026-12-09T20:00:00Z', noites_sem_baixa: 0 };
+  assert.deepEqual(coletaDoFaturado(be, agora, -3), { situacao: 'be_em_entrega', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...be, prazo: '2026-12-12T20:00:00Z' }, agora, -3), { situacao: 'be_em_entrega', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...be, noites_sem_baixa: 1 }, agora, -3), { situacao: 'be_sem_baixa', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...be, noites_sem_baixa: 2 }, agora, -3), { situacao: 'be_atrasado', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...be, ras_situacao: 'entregue' }, agora, -3), { situacao: 'be_entregue', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...be, ras_estado: 'aguardando_saida' }, agora, -3), { situacao: 'be_aguardando_saida', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...be, ras_situacao: 'saiu', ras_estado: 'saiu', coletado_em: '2026-12-12T11:00:00Z' }, agora, -3), { situacao: 'be_saiu', visivel: false });
+  const cancelado = { ...be, ras_situacao: 'cancelado', prazo: '2026-12-12T20:00:00Z' };
+  assert.deepEqual(coletaDoFaturado(cancelado, agora, -3), coletaDoFaturado({ ...cancelado, fonte: 'intelipost' }, agora, -3));
+});

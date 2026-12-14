@@ -6,7 +6,7 @@ const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
 
 test('rótulos de situação e fonte', () => {
-  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado', levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência', na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu' });
+  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado', levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência', na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu', be_em_entrega: 'Em entrega', be_aguardando_saida: 'Aguardando saída', be_saiu: 'Saiu para entrega', be_sem_baixa: 'Sem baixa', be_atrasado: 'Entrega atrasada', be_entregue: 'Entregue' });
 });
 
 test('mensagemVazia: coleta ainda não concluída x lista realmente vazia', () => {
@@ -337,4 +337,21 @@ test('filtro de situação e de transportadora com Bisturi Express', () => {
   assert.deepEqual(ids(filtrarRastreio(lista, '', 'be')), ['a', 'b']);
   assert.deepEqual(ids(filtrarRastreio(lista, 'atrasado', 'Azul Cargo')), ['c']);
   assert.deepEqual(ids(filtrarRastreio(lista, '', '')), ['a', 'b', 'c']);
+});
+
+test('Marketplaces: situações da Bisturi Express', () => {
+  assert.equal(ROTULO_SITUACAO.be_em_entrega, 'Em entrega');
+  assert.equal(ROTULO_SITUACAO.be_sem_baixa, 'Sem baixa');
+  assert.equal(ROTULO_SITUACAO.be_atrasado, 'Entrega atrasada');
+  assert.equal(ROTULO_SITUACAO.be_entregue, 'Entregue');
+  assert.equal(ROTULO_SITUACAO.be_aguardando_saida, 'Aguardando saída');
+  assert.equal(ROTULO_SITUACAO.be_saiu, 'Saiu para entrega');
+  const c = contarSituacoes([{ situacao: 'be_sem_baixa' }, { situacao: 'be_atrasado' }, { situacao: 'faturado' }]);
+  assert.equal(c.faturado, 1);
+  const agora = Date.parse('2026-12-12T12:00:00Z');
+  const l = linhaPedido({ marketplace: 'Venâncio', pedido_id: 'VNC-1', compra: '2026-12-08T22:37:00Z', prazo: '2026-12-09T20:00:00Z', prazo_fonte: 'regra', status: 'invoiced', situacao: 'be_sem_baixa', faturado: '2026-12-09T15:00:00Z', chegou_atrasado: false }, agora, -3);
+  assert.match(l, /st-aviso"><i aria-hidden="true"><\/i>Sem baixa/);
+  assert.match(l, /class="faturado"/);
+  const atr = linhaPedido({ marketplace: 'Venâncio', pedido_id: 'VNC-2', compra: '2026-12-08T22:37:00Z', prazo: '2026-12-09T20:00:00Z', prazo_fonte: 'regra', status: 'invoiced', situacao: 'be_atrasado', faturado: '2026-12-09T15:00:00Z', chegou_atrasado: false }, agora, -3);
+  assert.match(atr, /st-erro"><i aria-hidden="true"><\/i>Entrega atrasada/);
 });

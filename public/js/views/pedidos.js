@@ -11,12 +11,18 @@ export const ROTULO_SITUACAO = {
   // Magalu: a Bisturi leva à agência até as 14h (aviso às 13h); a Magalu retira lá.
   levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência',
   na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu',
+  // Bisturi Express (entrega própria): pelas noites sem baixa do Winthor; "Entrega atrasada" para não confundir com o
+  // atraso do faturamento.
+  be_em_entrega: 'Em entrega', be_aguardando_saida: 'Aguardando saída', be_saiu: 'Saiu para entrega', be_sem_baixa: 'Sem baixa',
+  be_atrasado: 'Entrega atrasada', be_entregue: 'Entregue',
 };
 const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro',
-  levar_agencia: 'ok', levar_agencia_hoje: 'aviso', nao_entregue_agencia: 'erro', na_agencia: 'ok' }; // as demais: neutra (fora)
+  levar_agencia: 'ok', levar_agencia_hoje: 'aviso', nao_entregue_agencia: 'erro', na_agencia: 'ok',
+  be_aguardando_saida: 'aviso', be_saiu: 'ok', be_sem_baixa: 'aviso', be_atrasado: 'erro', be_entregue: 'ok' }; // as demais: neutra (fora)
 // Faturados (linha esmaecida, status com a hora da nota); os que aguardam coleta contam no cartão Faturados.
 const MAGALU = ['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'na_agencia', 'magalu_sem_dado'];
-const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado', ...MAGALU]);
+const BISTURI_EXPRESS = ['be_em_entrega', 'be_aguardando_saida', 'be_saiu', 'be_sem_baixa', 'be_atrasado', 'be_entregue'];
+const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado', ...MAGALU, ...BISTURI_EXPRESS]);
 const AGUARDA_COLETA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado', ...MAGALU]);
 const A_PARTE = new Set(['coletado', 'nao_coletado', 'nao_entregue_agencia', 'levar_agencia_hoje']); // contam também à parte
 

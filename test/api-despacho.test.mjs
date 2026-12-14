@@ -67,7 +67,7 @@ test('lista ordena sem regra primeiro e depois por prazo; contagem por situaçã
   assert.deepEqual(ordem.slice(1), ['p1', 'p5', 'p3', 'p2']);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p1').chegou_atrasado, true);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'p4').chegou_atrasado, false);
-  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0 };
+  const esp = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 1, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0, be_atrasado: 0, be_sem_baixa: 0 };
   for (const [id, ms] of Object.entries(prazos)) {
     const s = ms === null ? 'sem_regra' : situacao(iso(ms), agora, -3);
     assert.equal(corpo.pedidos.find((p) => p.pedido_id === id).situacao, s);
@@ -224,4 +224,23 @@ test('nenhuma rota do painel lê a tabela credenciais', async () => {
   andar(raiz.pathname.replace(/^\/([A-Za-z]:)/, '$1'));
   assert.ok(arquivos.length > 5);
   for (const a of arquivos) assert.ok(!/credenciais/.test(readFileSync(a, 'utf8')), a);
+});
+
+test('Bisturi Express: entrega atrasada depois dos alertas da Magalu, fora da contagem de faturados', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-12T12:00:00Z') });
+  t.after(() => mock.timers.reset());
+  const db = await banco();
+  const agora = Date.now();
+  await hist(db, 'MGZ-nao', 'Magalu', '2026-12-11', 600, { prazo: '2026-12-11T17:00:00.000Z', faturado: '2026-12-11T12:00:00.000Z' });
+  await db.prepare("INSERT INTO rastreio (pedido_id, situacao, atualizado, fonte) VALUES ('MGZ-nao','aguardando',?,'magalu')").bind(iso(agora)).run();
+  await db.prepare('INSERT INTO coletas (fonte, quando, ok, registros, erro, ultimo_ok) VALUES (?,?,?,?,?,?)').bind('magalu', iso(agora - 20 * 60000), 1, 1, null, iso(agora - 20 * 60000)).run();
+  await hist(db, 'VNC-be', 'Venâncio', '2026-12-09', 600, { prazo: '2026-12-09T20:00:00.000Z', faturado: '2026-12-09T15:00:00.000Z' });
+  await db.prepare("INSERT INTO rastreio (pedido_id, situacao, estado, atualizado, fonte, noites_sem_baixa, previsao, nf_emissao) VALUES ('VNC-be','transito','em_entrega',?,'bisturi_express',2,'2026-12-11T02:59:59Z','2026-12-09T15:00:00Z')").bind(iso(agora)).run();
+  await hist(db, 'RDM-fat', 'Raia', '2026-12-12', 600, { prazo: '2026-12-12T20:00:00.000Z', faturado: '2026-12-12T11:00:00.000Z' });
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  assert.deepEqual(corpo.pedidos.map((p) => [p.pedido_id, p.situacao]), [['MGZ-nao', 'nao_entregue_agencia'], ['VNC-be', 'be_atrasado'], ['RDM-fat', 'faturado']]);
+  assert.equal(corpo.contagem.faturado, 2);
+  assert.equal(corpo.contagem.be_atrasado, 1);
+  assert.equal(corpo.contagem.be_sem_baixa, 0);
+  assert.ok(!corpo.pedidos.some((p) => 'noites_sem_baixa' in p || 'ras_estado' in p || 'fonte' in p));
 });

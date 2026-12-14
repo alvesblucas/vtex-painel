@@ -8,7 +8,7 @@ import { situacao, coletaDoFaturado, etiquetaDoPedido, magaluFresca } from '../.
 const DIA_MS = 86_400_000;
 const JANELA_DIAS = 7;
 // Alertas (vão à frente dos outros faturados, nesta ordem).
-const ALERTAS = ['nao_entregue_agencia', 'nao_coletado', 'magalu_sem_dado', 'levar_agencia_hoje'];
+const ALERTAS = ['nao_entregue_agencia', 'nao_coletado', 'magalu_sem_dado', 'levar_agencia_hoje', 'be_atrasado', 'be_sem_baixa'];
 const AGUARDA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado', 'levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'na_agencia', 'magalu_sem_dado']);
 
 export async function onRequestGet(context) {
@@ -26,12 +26,12 @@ export async function onRequestGet(context) {
     .filter((p) => !ids.has(p.pedido_id))
     .map((p) => ({ p, coleta: coletaDoFaturado(p, agora, fuso, opcoes) }))
     .filter(({ coleta }) => coleta.visivel)
-    .map(({ p: { ras_situacao, fonte, ...p }, coleta }) => ({ ...p, status: 'invoiced', chegou_atrasado: false, situacao: coleta.situacao }));
+    .map(({ p: { ras_situacao, ras_estado, fonte, noites_sem_baixa, previsao, nf_emissao, ...p }, coleta }) => ({ ...p, status: 'invoiced', chegou_atrasado: false, situacao: coleta.situacao }));
   // Alertas à frente dos outros faturados, na ordem de ALERTAS; a ordem entre os demais se mantém (sort estável).
   const peso = (p) => { const i = ALERTAS.indexOf(p.situacao); return i < 0 ? ALERTAS.length : i; };
   const pedidos = [...abertos, ...[...faturados].sort((a, b) => peso(a) - peso(b))];
   // faturado = ainda aguardando coleta (inclui alertas e etapas da Magalu); coletado e alertas também à parte.
-  const contagem = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0 };
+  const contagem = { atrasado: 0, hoje: 0, amanha: 0, sem_regra: 0, chegou_atrasado: 0, faturado: 0, coletado: 0, nao_coletado: 0, nao_entregue_agencia: 0, levar_agencia_hoje: 0, be_atrasado: 0, be_sem_baixa: 0 };
   for (const p of pedidos) {
     if (AGUARDA.has(p.situacao)) contagem.faturado++;
     if (p.situacao !== 'faturado' && p.situacao in contagem) contagem[p.situacao]++;
