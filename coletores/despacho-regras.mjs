@@ -145,6 +145,8 @@ const RAS_COLETADO = new Set(['transito', 'saiu', 'entregue']);
 // Magalu (fonte 'magalu', não cancelado): etapas da agência (coletaDaMagalu); com dado velho, alerta vira magalu_sem_dado.
 export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca = false } = {}) {
   const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
+  // Devolução total depois de faturar (nota de entrada na OMS): não vai sair; nunca vira alerta.
+  if (p.devolucao === 'total') return { situacao: 'devolvido', visivel };
   // Bisturi Express (entrega própria): situação pelas noites sem baixa, antes do "coletado"; alertas ficam visíveis.
   if (p.fonte === 'bisturi_express' && p.ras_situacao !== 'cancelado') {
     const be = situacaoBE({ situacao: p.ras_situacao, estado: p.ras_estado, noites_sem_baixa: p.noites_sem_baixa, previsao: p.previsao, nf_emissao: p.nf_emissao }, agoraMs, fusoHoras);

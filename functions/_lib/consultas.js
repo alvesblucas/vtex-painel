@@ -297,8 +297,9 @@ export async function despachoFaturadosRecentes(db, desdeDia) {
     .prepare(
       `SELECT h.pedido_id, h.marketplace, h.compra, h.prazo, h.prazo_fonte, h.faturado,
               r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em,
-              r.estado AS ras_estado, r.noites_sem_baixa, r.previsao, r.nf_emissao
+              r.estado AS ras_estado, r.noites_sem_baixa, r.previsao, r.nf_emissao, d.tipo AS devolucao
        FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
+       LEFT JOIN devolucoes d ON d.pedido_id = h.pedido_id
        WHERE h.dia >= ? ORDER BY h.faturado DESC, h.pedido_id DESC`,
     )
     .bind(desdeDia)
@@ -419,18 +420,22 @@ export async function estoqueCompras(db, hoje, { situacaoPedido, diasSemEstoque 
 }
 
 // Rastreio da Intelipost: cartões e lista (sem histórico) e a busca do atendimento por pedido/NF.
-const CAMPOS_LISTA_RASTREIO = "pedido_id, canal, transportadora, nf, nf_emissao, situacao, estado, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado, coletado_em, fonte, noites_sem_baixa, (historico LIKE '%Baixa no Winthor%') AS tem_baixa";
+// Devolução depois de faturar (tabela devolucoes): total vira "Devolvido", fora das contagens; parcial só marca.
+const CAMPOS_DEVOLUCAO = "(SELECT d.tipo FROM devolucoes d WHERE d.pedido_id = rastreio.pedido_id) AS devolucao, (SELECT d.detectado FROM devolucoes d WHERE d.pedido_id = rastreio.pedido_id) AS devolucao_em";
+const DEVOLVIDO_DIAS = 7;
+const CAMPOS_LISTA_RASTREIO = "pedido_id, canal, transportadora, nf, nf_emissao, situacao, estado, ultimo_evento, ultimo_evento_em, previsao, previsao_original, entregue_em, consultado, coletado_em, fonte, noites_sem_baixa, (historico LIKE '%Baixa no Winthor%') AS tem_baixa, " + CAMPOS_DEVOLUCAO;
 const FONTE_BE = 'bisturi_express';
 
 // Situação, rótulo e atraso: a Bisturi Express segue as noites sem baixa (situacaoBE); as outras, a previsão.
 function situacaoDaLinha(l, agoraMs, fuso, { rotulos, atrasado, entregueComAtraso, situacaoBE, rotulosBE }) {
+  if (l.devolucao === 'total') return { situacao: 'devolvido', be: null, rotulo: 'Devolvido', atrasado: false, entregue_com_atraso: false };
   if (l.fonte === FONTE_BE && situacaoBE) {
     const be = situacaoBE(l, agoraMs, fuso);
-    return { be, rotulo: rotulosBE[be] ?? be, atrasado: be === 'atrasado', entregue_com_atraso: false };
+    return { situacao: l.situacao, be, rotulo: rotulosBE[be] ?? be, atrasado: be === 'atrasado', entregue_com_atraso: false };
   }
-  return { be: null, rotulo: rotulos[l.situacao] ?? l.situacao, atrasado: atrasado(l, agoraMs), entregue_com_atraso: entregueComAtraso(l) };
+  return { situacao: l.situacao, be: null, rotulo: rotulos[l.situacao] ?? l.situacao, atrasado: atrasado(l, agoraMs), entregue_com_atraso: entregueComAtraso(l) };
 }
-const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito', 'fora', 'entregue'];
+const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito', 'fora', 'entregue', 'devolvido'];
 
 export async function rastreioResumo(db, agoraMs, fuso, regras) {
   const { horasUteis, baixaDoUltimoLote } = regras;
@@ -440,22 +445,24 @@ export async function rastreioResumo(db, agoraMs, fuso, regras) {
   // A baixa da Bisturi Express chega no lote das 20h: a do último lote conta como de hoje até a releitura seguinte.
   const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && (dia(Date.parse(l.entregue_em)) === hoje
     || (l.fonte === FONTE_BE && Number(l.tem_baixa) === 1 && baixaDoUltimoLote && baixaDoUltimoLote(l.entregue_em, agoraMs, fuso)));
-  const linhas = results.filter((l) => l.situacao !== 'entregue' || entregueHoje(l));
+  // Devolvido: só os detectados nos últimos DEVOLVIDO_DIAS (a busca acha sempre).
+  const devolvidoRecente = (l) => Date.parse(l.devolucao_em ?? '') >= agoraMs - DEVOLVIDO_DIAS * 24 * HORA_MS;
+  const linhas = results.filter((l) => (l.devolucao === 'total' ? devolvidoRecente(l) : l.situacao !== 'entregue' || entregueHoje(l)));
   // alerta = atrasado OU problema (sem contar duas vezes): é o número da sub-aba.
   const contagem = { aguardando: 0, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0, alerta: 0 };
   const pedidos = linhas.map((l) => {
     const sit = situacaoDaLinha(l, agoraMs, fuso, regras);
     const atr = sit.atrasado;
-    if (l.situacao in contagem) contagem[l.situacao]++;
+    if (sit.situacao in contagem) contagem[sit.situacao]++;
     if (atr) contagem.atrasado++;
     if (atr || l.situacao === 'problema') contagem.alerta++;
-    if (entregueHoje(l)) contagem.entregues_hoje++;
+    if (sit.situacao !== 'devolvido' && entregueHoje(l)) contagem.entregues_hoje++;
     return {
-      pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: l.situacao,
+      pedido_id: l.pedido_id, canal: l.canal, transportadora: l.transportadora, nf: l.nf, situacao: sit.situacao,
       rotulo: sit.rotulo, ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em,
       previsao: l.previsao ?? l.previsao_original, atrasado: atr, entregue_com_atraso: sit.entregue_com_atraso,
-      nf_emissao: l.nf_emissao, consultado: l.consultado, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em,
-      horas_uteis: l.situacao === 'aguardando' && l.nf_emissao && horasUteis
+      nf_emissao: l.nf_emissao, consultado: l.consultado, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em, devolucao: l.devolucao ?? null,
+      horas_uteis: sit.situacao === 'aguardando' && l.nf_emissao && horasUteis
         ? Math.round(horasUteis(Date.parse(l.nf_emissao), agoraMs) * 10) / 10 : null,
     };
   });
@@ -474,7 +481,7 @@ export async function rastreioBusca(db, texto, agoraMs, regras, fuso = -3) {
   const like = escaparLike(q);
   const { results } = await db
     .prepare(
-      `SELECT * FROM rastreio
+      `SELECT *, ${CAMPOS_DEVOLUCAO} FROM rastreio
        WHERE pedido_id LIKE ? ESCAPE '\\' OR numero_mkt LIKE ? ESCAPE '\\' OR (? != '' AND ltrim(nf, '0') = ?)
        ORDER BY nf_emissao DESC LIMIT 10`,
     )
@@ -482,7 +489,7 @@ export async function rastreioBusca(db, texto, agoraMs, regras, fuso = -3) {
     .all();
   return results.map((l) => ({ l, sit: situacaoDaLinha(l, agoraMs, fuso, regras) })).map(({ l, sit }) => ({
     pedido_id: l.pedido_id, numero_mkt: l.numero_mkt, canal: l.canal, transportadora: l.transportadora, metodo: l.metodo, nf: l.nf,
-    situacao: l.situacao, rotulo: sit.rotulo, estado_rotulo: l.estado_rotulo, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em,
+    situacao: sit.situacao, rotulo: sit.rotulo, estado_rotulo: l.estado_rotulo, fonte: l.fonte, be: sit.be, coletado_em: l.coletado_em, devolucao: l.devolucao ?? null,
     ultimo_evento: l.ultimo_evento, ultimo_evento_em: l.ultimo_evento_em, previsao: l.previsao ?? l.previsao_original,
     atrasado: sit.atrasado, entregue_com_atraso: sit.entregue_com_atraso, entregue_em: l.entregue_em,
     link: l.link, comprovante: l.comprovante, historico: JSON.parse(l.historico || '[]'), nf_emissao: l.nf_emissao, consultado: l.consultado,
