@@ -15,8 +15,11 @@ import { listarFaturados } from './coletar-rastreio.mjs';
 import { canalDe } from './pedidos-regras.mjs';
 import { emissaoNF } from './travados-regras.mjs';
 import {
-  ehBisturiExpress, baixaDoPedido, linhaBE, noiteDaReleitura, houveLote, avancarNoites, EVENTO_BAIXA,
+  ehBisturiExpress, baixaDoPedido, linhaBE, noiteDaReleitura, houveLote, avancarNoites, diaDeReferencia, EVENTO_BAIXA,
+  JANELA_ALERTA_DIAS,
 } from './bisturi-express-regras.mjs';
+import { COLUNAS } from './rastreio-regras.mjs';
+import { criarBisturiApi, codigoDoLink, eventosDaApi, aplicarApi, mesclarHistorico } from './bisturi-api.mjs';
 
 const DIA_MS = 86_400_000;
 const LISTA_DIAS = 12;
@@ -26,6 +29,35 @@ const ABERTO_MAX_DIAS = 60;
 const VISTOS_DIAS = 25;
 const NOITES_DIAS = 40;
 const FONTE = 'bisturi_express';
+const API_INTERVALO_MS = 60 * 60_000;
+const API_ENTREGUE_RELER_DIAS = 3; // entregue pela API ainda sem a baixa da VTEX: relido para ver o lote
+const CAMPOS = [...COLUNAS, 'noites_sem_baixa', 'na_agencia_em', 'api_consultado'];
+const ordenada = (l) => Object.fromEntries(CAMPOS.map((c) => [c, l[c] ?? null]));
+const diaLocal = (ms, fuso) => new Date(ms + fuso * 3_600_000).toISOString().slice(0, 10);
+const lerHistorico = (texto) => {
+  try {
+    const h = JSON.parse(texto ?? '[]');
+    return Array.isArray(h) ? h : [];
+  } catch {
+    return [];
+  }
+};
+
+// A releitura da VTEX não desfaz o que a API trouxe: saída, aguardando saída, entregue do dia e o histórico.
+function manterDoAnterior(nova, anterior) {
+  if (!anterior) return nova;
+  const historico = mesclarHistorico(lerHistorico(nova.historico), lerHistorico(anterior.historico));
+  const l = { ...nova, historico: JSON.stringify(historico), coletado_em: nova.coletado_em ?? anterior.coletado_em ?? null };
+  if (historico.length) {
+    l.ultimo_evento = historico[0].mensagem;
+    l.ultimo_evento_em = historico[0].em;
+  }
+  if (nova.situacao === 'entregue' || nova.situacao === 'cancelado') return l;
+  if (['saiu', 'entregue'].includes(anterior.situacao) || anterior.estado === 'aguardando_saida') {
+    for (const c of ['situacao', 'estado', 'estado_rotulo', 'entregue_em', 'finalizado']) l[c] = anterior[c] ?? null;
+  }
+  return l;
+}
 
 const iso = (ms) => new Date(ms).toISOString();
 const ddmm = (dia) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
@@ -94,8 +126,9 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
     let incompleto = false;
     let lote = null;
     if (!jaRelida) {
-      const abertas = await d1.consulta(`SELECT pedido_id, previsao_original, noites_sem_baixa, finalizado FROM rastreio
-        WHERE fonte = '${FONTE}' AND finalizado IS NULL ORDER BY nf_emissao`);
+      const abertas = await d1.consulta(`SELECT * FROM rastreio WHERE fonte = '${FONTE}' AND (finalizado IS NULL
+        OR (situacao = 'entregue' AND finalizado >= ? AND historico NOT LIKE ?)) ORDER BY nf_emissao`,
+      [iso(agoraMs - API_ENTREGUE_RELER_DIAS * DIA_MS), `%${EVENTO_BAIXA}%`]);
       const anteriores = new Map(abertas.map((a) => [a.pedido_id, a]));
       const fila = abertas.map((a) => a.pedido_id).filter((id) => !linhas.has(id));
       if (fila.length > maxReler) incompleto = true;
@@ -105,11 +138,56 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
       for (const p of relidosP) {
         const b = baixaDoPedido(p);
         if (b) baixas.push(b);
-        linhas.set(p.orderId, linhaBE(p, { canal: canalDe(p, cfg) }, anteriores.get(p.orderId), quando));
+        const anterior = anteriores.get(p.orderId);
+        linhas.set(p.orderId, manterDoAnterior(linhaBE(p, { canal: canalDe(p, cfg) }, anterior, quando), anterior));
         relidos++;
       }
+    }
 
-      // 3) Noite: só com a releitura completa. Vale também a baixa vista numa rodada anterior da mesma noite.
+    // 3) API própria: complemento com teto por rodada; para na 1ª falha e a VTEX segue valendo.
+    const api = { consultas: 0, ok: 0, ignoradas: 0, parou: false };
+    let motivoApi = null;
+    const semRegraApi = new Set();
+    if (conf.api && deps.bisturiApi) {
+      const abertasApi = (await d1.consulta(`SELECT * FROM rastreio WHERE fonte = '${FONTE}' AND finalizado IS NULL`))
+        .map((r) => [r.pedido_id, ordenada(r)]);
+      const todas = new Map([...abertasApi, ...linhas]);
+      const desde = diaLocal(agoraMs - (JANELA_ALERTA_DIAS - 1) * DIA_MS, fuso);
+      const fila = [...todas.values()]
+        .filter((l) => !l.finalizado && codigoDoLink(l.link) && (diaDeReferencia(l, fuso) ?? '') >= desde
+          && !(Date.parse(l.api_consultado ?? '') > agoraMs - API_INTERVALO_MS))
+        .sort((a, b) => (a.estado === 'saiu') - (b.estado === 'saiu') || String(a.api_consultado ?? '').localeCompare(String(b.api_consultado ?? '')))
+        .slice(0, conf.api.porRodada ?? 30);
+      for (const l of fila) {
+        if (restante() <= 0) break;
+        let r;
+        try {
+          api.consultas++;
+          r = await deps.bisturiApi.consultar(codigoDoLink(l.link));
+        } catch (e) {
+          api.parou = true;
+          motivoApi = e?.indisponivel ? e.message : limpar(e).slice(0, 60);
+          break;
+        }
+        const marcada = { ...l, api_consultado: quando };
+        if (r && String(r.orderWeb ?? '') !== l.pedido_id) {
+          api.ignoradas++;
+          linhas.set(l.pedido_id, ordenada(marcada));
+          continue;
+        }
+        if (!r) {
+          linhas.set(l.pedido_id, ordenada(marcada));
+          continue;
+        }
+        const ev = eventosDaApi(r, fuso);
+        for (const t of ev.semRegra) semRegraApi.add(t);
+        linhas.set(l.pedido_id, ordenada(aplicarApi(marcada, ev, quando, fuso)));
+        api.ok++;
+      }
+    }
+
+    // 4) Noite: só com a releitura completa. Vale também a baixa vista numa rodada anterior da mesma noite.
+    if (!jaRelida) {
       if (!incompleto) {
         const antes = await d1.consulta(`SELECT historico FROM rastreio WHERE fonte = '${FONTE}' AND finalizado IS NOT NULL
           AND finalizado >= ?`, [iso(agoraMs - 2 * DIA_MS)]);
@@ -120,9 +198,9 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
       }
     }
 
-    // 4) Grava numa aplicação só, com a limpeza.
+    // 5) Grava numa aplicação só, com a limpeza.
     const partes = [];
-    if (linhas.size) partes.push(upsertSql('rastreio', [...linhas.values()], ['pedido_id']));
+    if (linhas.size) partes.push(upsertSql('rastreio', [...linhas.values()].map(ordenada), ['pedido_id']));
     if (novosVistos.length) {
       partes.push(upsertSql('be_vistos', novosVistos.map((pedido_id) => ({ pedido_id, criado: quando })), ['pedido_id']));
     }
@@ -138,8 +216,10 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: FONTE, quando, ok: 1, registros: novos + relidos, erro: null });
     const textoNoite = jaRelida ? 'não relida' : lote === null ? 'não relida' : lote ? 'com lote' : 'sem lote';
-    const resumo = { faturados: lista.length, abertos: abertos.length, novos, relidos, baixas: baixas.length, noite, lote, incompleto, outraFonte, ms };
-    log(`Bisturi Express: ${lista.length} faturados, ${abertos.length} abertos, ${novos} novos BE, ${relidos} relidos, ${baixas.length} baixas, noite ${ddmm(noite)} ${textoNoite}, ${Math.round(ms / 1000)} s${incompleto ? ' (incompleto: o resto na próxima)' : ''}`);
+    const resumo = { faturados: lista.length, abertos: abertos.length, novos, relidos, baixas: baixas.length, noite, lote, incompleto, outraFonte, api, ms };
+    if (semRegraApi.size) log(`Bisturi Express: status da API sem regra: ${[...semRegraApi].map((t) => `"${t}"`).join(', ')}`);
+    const textoApi = conf.api ? `, API: ${api.consultas} consultas (${api.ok} ok)${api.parou ? `, API parou: ${motivoApi}` : ''}` : '';
+    log(`Bisturi Express: ${lista.length} faturados, ${abertos.length} abertos, ${novos} novos BE, ${relidos} relidos, ${baixas.length} baixas, noite ${ddmm(noite)} ${textoNoite}${textoApi}, ${Math.round(ms / 1000)} s${incompleto ? ' (incompleto: o resto na próxima)' : ''}`);
     return resumo;
   } catch (e) {
     try {
@@ -170,6 +250,9 @@ async function principal() {
     await rodarBisturiExpress({ agoraMs: Date.now(), segredos }, {
       vtex: criarVtex({ conta: env.VTEX_CONTA, appKey: env.VTEX_APP_KEY, appToken: env.VTEX_APP_TOKEN }),
       d1: criarD1Rest({ accountId: env.CF_ACCOUNT_ID, databaseId: env.CF_D1_ID, token: env.CF_API_TOKEN }),
+      bisturiApi: cfg.rastreio?.bisturiExpress?.api
+        ? criarBisturiApi({ base: cfg.rastreio.bisturiExpress.api.base, intervaloMs: cfg.rastreio.bisturiExpress.api.intervaloMs ?? 2000 })
+        : null,
       cfg,
       aplicar: async (sql) => {
         const caminho = join(pastaTemporaria(), `painel-be-${Date.now()}-${process.pid}.sql`);

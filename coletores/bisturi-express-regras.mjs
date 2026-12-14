@@ -125,5 +125,8 @@ export function linhaBE(pedido, base, anterior, agoraIso) {
     coletado_em: null,
     fonte: 'bisturi_express',
   });
-  return { ...linha, noites_sem_baixa: Number(anterior?.noites_sem_baixa ?? 0) || 0, na_agencia_em: null };
+  return {
+    ...linha, noites_sem_baixa: Number(anterior?.noites_sem_baixa ?? 0) || 0, na_agencia_em: null,
+    api_consultado: anterior?.api_consultado ?? null,
+  };
 }

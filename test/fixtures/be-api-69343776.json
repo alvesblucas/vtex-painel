@@ -1,0 +1,16 @@
+{
+ "orderId": 69343776,
+ "orderWeb": "1683201043633-01",
+ "tracking": null,
+ "customerId": "X",
+ "customerName": "X",
+ "amount": 0,
+ "invoiceNumber": 404968,
+ "carrierId": 3176,
+ "status": [
+  { "status": "ENTREGUE", "date": "2026-12-14T03:00:00.000Z", "hour": null, "minute": null },
+  { "status": "DESPACHADO", "date": "2026-12-14T11:46:26.000Z", "hour": null, "minute": null },
+  { "status": "FATURADO", "date": "2026-12-14T03:00:00.000Z", "hour": 7, "minute": 59 },
+  { "status": "REALIZADO", "date": "2026-12-13T03:00:00.000Z", "hour": 13, "minute": 5 }
+ ]
+}

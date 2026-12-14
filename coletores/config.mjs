@@ -143,6 +143,11 @@ export function validarConfig(obj) {
   if (be !== undefined && (!ehObjeto(be) || !inteiroPositivo(be.abrirMax) || !inteiroPositivo(be.releituraMax))) {
     erros.push('rastreio.bisturiExpress: { abrirMax?, releituraMax? } (inteiros positivos)');
   }
+  const beApi = ehObjeto(be) ? be.api : undefined;
+  if (beApi !== undefined && (!ehObjeto(beApi) || typeof beApi.base !== 'string' || !/^https:\/\/[^\s/]+\/?$/.test(beApi.base)
+    || !inteiroPositivo(beApi.porRodada) || (beApi.intervaloMs !== undefined && !(Number.isInteger(beApi.intervaloMs) && beApi.intervaloMs >= 0)))) {
+    erros.push('rastreio.bisturiExpress.api: { base: https://…, porRodada? (inteiro > 0), intervaloMs? (inteiro ≥ 0) }');
+  }
 
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
