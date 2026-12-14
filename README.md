@@ -262,6 +262,53 @@ temporário com parâmetro (`INSERT INTO credenciais (nome, valor, atualizado) V
 CONFLICT(nome) DO UPDATE ...`), nunca no texto de um comando ou log. Depois, apague ou renomeie o arquivo local de
 tokens: só o D1 vale.
 
+### Rastreio da Bisturi Express (entrega própria)
+
+`coletores/coletar-bisturi-express.mjs --config <arquivo>` acompanha os pedidos entregues pela frota própria (SLA
+"Bisturi Express ..."; pedido só de retirada não entra). Da **OMS da VTEX, só com GET**, vêm a NF, a transportadora
+(`BISTURI EXPRESS NIT`, `SG`, `RJ` ...), a previsão e o link `rastreamento.bisturi.com.br`. A linha vai para a
+tabela `rastreio` com `fonte = 'bisturi_express'`. Nada de cliente, endereço ou documento é gravado.
+
+**A baixa de entregue** é lançada no Winthor ao fechar o carregamento e chega à VTEX num **lote por volta das 20h**
+(`courierStatus.data[0].createDate` entre 20:01 e 20:07), de segunda a sábado, e às vezes o lote pula noites. O
+`deliveredDate` da VTEX é a previsão copiada, então **não há hora de entrega**: vale a hora do lote ("Baixa no
+Winthor").
+
+**Sem baixa e Atrasado contam só as noites em que o lote rodou** (`noites_sem_baixa`). A cada noite (a partir das
+20:30) o coletor relê uma vez as linhas abertas; se a releitura foi completa e alguma baixa daquela noite apareceu, cada
+pedido ainda aberto, com o dia de referência (o mais tarde entre previsão e NF) já alcançado, soma uma noite:
+
+| Situação | Quando |
+|---|---|
+| Em entrega | aberto, nenhuma noite com lote sem a baixa |
+| Aguardando saída | a API própria diz que está faturado e ainda não saiu no carregamento |
+| Saiu para entrega | a API própria registrou o despacho (com a hora) |
+| Sem baixa (aviso) | 1 noite com lote sem a baixa |
+| Atrasado (alerta) | 2 noites ou mais com lote sem a baixa |
+| Entregue | baixa no Winthor (VTEX) ou entregue pela API própria |
+
+Os alertas valem para pedidos com referência nos últimos 15 dias. Na aba Marketplaces o atraso aparece como "Entrega
+atrasada", para não confundir com o atraso do faturamento. Tabelas do coletor: `be_vistos` (faturados que não são
+Bisturi Express, para não reabrir; 25 dias) e `be_noites` (noites já relidas e se houve lote; 40 dias). A limpeza das
+linhas (finalizadas há 30 dias, abertas há 60) é do próprio coletor.
+
+**API própria (complemento)**: com `rastreio.bisturiExpress.api`, o coletor consulta
+`GET {base}/api/v1/order/tracking/{código do link}`, que traz "Aguardando saída", "Saiu para entrega" com a hora do
+despacho e o entregue no mesmo dia, antes do lote da VTEX. O servidor é frágil, por isso:
+
+- no máximo `porRodada` (padrão 30) consultas por rodada, **uma por vez**, com `intervaloMs` (padrão 2000) entre elas
+  e timeout de 10 s;
+- **na 1ª falha** (timeout, rede ou erro do servidor) a API para até a próxima rodada; a VTEX segue valendo;
+- cada pedido é consultado no máximo a cada 60 min (`api_consultado`), primeiro os que ainda não saíram;
+- a resposta só vale se `orderWeb` for o próprio pedido; nome, código do cliente e valor nunca são gravados.
+
+O entregue pela API fica com a data (meio-dia local); quando a baixa do lote chega, vale a hora da VTEX. Status da API
+sem regra aparecem no log.
+
+Ligue com `"rastreio": { "bisturiExpress": { "api": { "base": "https://api.bisturi.com.br" } } }` (sem `api`, só a
+VTEX) e `"agenda": { "bisturi_express": { "horasMax": 26 } }`. Rode no job do despacho, depois da Magalu, e num cron
+só dele às 20:45 (`45 23 * * *`, UTC) para pegar o lote da noite. A coleta `bisturi_express` aparece em `coletas`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):
