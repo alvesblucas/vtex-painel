@@ -314,8 +314,7 @@ export async function render(el, ctx) {
     let dados = null;
     const repintar = () => {
       if (!dados) return;
-      const lista = (dados.pedidos ?? []).filter((p) => (!selSit.value || (selSit.value === 'atrasado' ? p.atrasado : p.situacao === selSit.value))
-        && (!selTransp.value || p.transportadora === selTransp.value));
+      const lista = filtrarRastreio(dados.pedidos ?? [], selSit.value, selTransp.value);
       pintarListaRastreio(b('ras-lista'), lista, fuso, dados.atualizado);
     };
     selSit.addEventListener('change', repintar);
@@ -373,7 +372,8 @@ export async function render(el, ctx) {
         b('ras-atualizado').textContent = rotuloAtualizado(d.atualizado, Date.now(), fuso);
         selSit.innerHTML = `<option value="">Todas</option>${OPCOES_SITUACAO_RASTREIO.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}`;
         const nomes = [...new Set((d.pedidos ?? []).map((p) => p.transportadora).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'pt-BR'));
-        selTransp.innerHTML = `<option value="">Todas</option>${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
+        const temBE = (d.pedidos ?? []).some((p) => p.fonte === FONTE_BE);
+        selTransp.innerHTML = `<option value="">Todas</option>${temBE ? '<option value="be">Bisturi Express (todas)</option>' : ''}${nomes.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
         repintar();
       },
       aoFalhar: () => pintarFileira(b('ras-cartoes'), itensCartoesRastreio({}, false), 'c6'),
@@ -461,6 +461,20 @@ function pintarHistorico(el, marketplaces) {
 
 // ---------- rastreio da Intelipost ----------
 const PILULA_RASTREIO = { aguardando: 'aviso', saiu: 'ok', problema: 'erro', entregue: 'ok' }; // as demais: neutra (fora)
+// Bisturi Express (entrega própria): a pílula segue as noites sem baixa, não a previsão.
+const PILULA_BE = { em_entrega: 'fora', aguardando_saida: 'fora', saiu: 'ok', sem_baixa: 'aviso', atrasado: 'erro', entregue: 'ok', cancelado: 'fora' };
+const FONTE_BE = 'bisturi_express';
+const EVENTO_BAIXA = 'Baixa no Winthor';
+const horaDe = (iso, fuso) => quando(iso, fuso).slice(6);
+const diaDe = (iso, fuso) => quando(iso, fuso).slice(0, 5);
+
+// Filtros da lista: "atrasado" pelo atraso já calculado (inclui a Bisturi Express), "sem_baixa" pela situação BE e a
+// transportadora "be" junta todas as Bisturi Express.
+export function filtrarRastreio(pedidos, situacao, transportadora) {
+  const porSituacao = (p) => !situacao || (situacao === 'atrasado' ? p.atrasado : situacao === 'sem_baixa' ? p.be === 'sem_baixa' : p.situacao === situacao);
+  const porTransp = (p) => !transportadora || (transportadora === 'be' ? p.fonte === FONTE_BE : p.transportadora === transportadora);
+  return pedidos.filter((p) => porSituacao(p) && porTransp(p));
+}
 
 export function itensCartoesRastreio(c, temColeta) {
   const item = (rotulo, k, sub) => (temColeta
@@ -483,6 +497,7 @@ const prazoTxt = (r) => (r.situacao === 'entregue'
   : r.atrasado ? 'atrasado' : r.previsao ? 'no prazo' : '');
 
 function pilulasRastreio(r) {
+  if (r.be) return pill(PILULA_BE[r.be] ?? 'fora', r.rotulo);
   const atraso = r.atrasado ? ` ${pill('erro', 'atrasado')}` : r.entregue_com_atraso ? ` ${pill('aviso', 'entregue com atraso')}` : '';
   return `${pill(PILULA_RASTREIO[r.situacao] ?? 'fora', r.rotulo)}${atraso}`;
 }
@@ -500,7 +515,9 @@ export function textoConsultado(consultadoIso, agoraMs, fuso, emAndamento = fals
 }
 
 export function linhaRastreio(r, fuso) {
-  const evento = r.situacao === 'aguardando' && r.horas_uteis != null
+  const evento = r.be === 'saiu' && r.coletado_em ? `saiu às ${horaDe(r.coletado_em, fuso)}`
+    : r.be && !r.ultimo_evento && r.nf_emissao ? `faturado ${quando(r.nf_emissao, fuso)}`
+    : r.situacao === 'aguardando' && r.horas_uteis != null
     ? `faturado há ${num1(r.horas_uteis)}h úteis`
     : r.ultimo_evento ? `${r.ultimo_evento} (${quando(r.ultimo_evento_em, fuso)})` : '—';
   return `<tr>
@@ -516,7 +533,7 @@ export function linhaRastreio(r, fuso) {
 
 export const OPCOES_SITUACAO_RASTREIO = [['aguardando', 'Aguardando coleta'], ['pendente', 'Ainda não consultado'], ['transito', 'Em trânsito'],
   ['saiu', 'Saiu para entrega'], ['atrasado', 'Atrasados'], ['problema', 'Problema na entrega'], ['entregue', 'Entregues hoje'],
-  ['fora', 'Não está na Intelipost']];
+  ['fora', 'Não está na Intelipost'], ['sem_baixa', 'Sem baixa (Bisturi Express)']];
 
 const LOTE_RASTREIO = 100;
 
@@ -553,7 +570,13 @@ export function htmlResultadoRastreio(r, fuso) {
       <p>${pill('fora', r.rotulo)} Esse pedido não está na Intelipost (entrega do marketplace ou ainda não enviado). Confira no portal do marketplace.</p></article>`;
   }
   const evento = r.ultimo_evento ? `${esc(r.ultimo_evento)} <span class="muted">(${esc(quando(r.ultimo_evento_em, fuso))})</span>` : '<span class="muted">sem eventos ainda</span>';
-  const prev = r.situacao === 'entregue'
+  const baixa = r.be ? (r.historico ?? []).find((h) => h.mensagem === EVENTO_BAIXA) : null;
+  const prev = r.be === 'entregue' && baixa
+    ? `Baixa em ${esc(diaDe(baixa.em, fuso))} · <span class="muted">A hora da entrega não vem do Winthor. Baixa vista em ${esc(diaDe(baixa.em, fuso))}.</span>`
+    : r.be === 'entregue' ? `Entregue em ${esc(diaDe(r.entregue_em, fuso))}`
+    : r.be === 'saiu' && r.coletado_em ? `Saiu para entrega em ${esc(quando(r.coletado_em, fuso))}`
+    : r.be ? `Previsão: ${esc(r.previsao ? quando(r.previsao, fuso).slice(0, 5) : '—')}`
+    : r.situacao === 'entregue'
     ? `Entregue em ${esc(quando(r.entregue_em, fuso))} · ${esc(prazoTxt(r))}`
     : `Previsão: ${esc(r.previsao ? quando(r.previsao, fuso).slice(0, 5) : '—')}${prazoTxt(r) ? ` · ${esc(prazoTxt(r))}` : ''}`;
   const copiar = r.link ? `<button type="button" class="btn-copiar" data-copiar="${esc(r.link)}">Copiar link de rastreio</button>` : '';

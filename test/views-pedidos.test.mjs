@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado, OPCOES_SITUACAO_RASTREIO, htmlListaRastreio, htmlDetalheRastreio } from '../public/js/views/pedidos.js';
+import { ROTULO_SITUACAO, mensagemVazia, rotuloAtualizado, itensCartoes, rotuloStatus, filtrarPorMarketplace, contarSituacoes, textoFaturado, linhaPedido, CABECALHO_LISTA, textoEtiqueta, linhaCasoSite, itemDuplicado, itensCartoesSite, textoAzul, mensagemVaziaSite, itensSubPedidos, itensCartoesRastreio, htmlResultadoRastreio, CABECALHO_RASTREIO, linhaRastreio, textoConsultado, OPCOES_SITUACAO_RASTREIO, htmlListaRastreio, htmlDetalheRastreio, filtrarRastreio } from '../public/js/views/pedidos.js';
 
 const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
@@ -292,4 +292,49 @@ test('Marketplaces: situações da Magalu (agência e retirada)', () => {
   assert.ok(!itensCartoes({ faturado: 1 }, true).some((i) => i.rotulo === 'Não entregue na agência'));
   const cart = itensCartoes({ nao_entregue_agencia: 2 }, true).find((i) => i.rotulo === 'Não entregue na agência');
   assert.equal(cart.numero, 2);
+});
+
+// ---------- Bisturi Express ----------
+const BE = { pedido_id: 'B-01', canal: 'Site', transportadora: 'Bisturi Express NIT', nf: '1', situacao: 'transito', fonte: 'bisturi_express',
+  ultimo_evento: null, ultimo_evento_em: null, previsao: em(-60 * 24), nf_emissao: '2026-12-05T13:10:00Z', atrasado: false, entregue_com_atraso: false };
+
+test('linhaRastreio de Bisturi Express: pílulas pelas noites, sem a pílula extra', () => {
+  const sem = linhaRastreio({ ...BE, be: 'sem_baixa', rotulo: 'Sem baixa' }, -3);
+  assert.match(sem, /st-aviso"><i aria-hidden="true"><\/i>Sem baixa/);
+  assert.ok(!sem.includes('>atrasado<'));
+  const atr = linhaRastreio({ ...BE, be: 'atrasado', rotulo: 'Atrasado', atrasado: true }, -3);
+  assert.match(atr, /st-erro"><i aria-hidden="true"><\/i>Atrasado/);
+  assert.ok(!atr.includes('>atrasado<'));
+  const emEnt = linhaRastreio({ ...BE, be: 'em_entrega', rotulo: 'Em entrega' }, -3);
+  assert.match(emEnt, /st-fora"><i aria-hidden="true"><\/i>Em entrega/);
+  assert.ok(emEnt.includes('faturado 05/12 10:10'));
+  const saiu = linhaRastreio({ ...BE, situacao: 'saiu', be: 'saiu', rotulo: 'Saiu para entrega', coletado_em: '2026-12-07T11:46:00Z', ultimo_evento: 'Saiu para entrega', ultimo_evento_em: '2026-12-07T11:46:00Z' }, -3);
+  assert.match(saiu, /st-ok"><i aria-hidden="true"><\/i>Saiu para entrega/);
+  assert.ok(saiu.includes('saiu às 08:46'));
+});
+
+test('gaveta de Bisturi Express: baixa em vez de entregue no prazo; saída com a hora', () => {
+  const ent = htmlResultadoRastreio({ ...BE, situacao: 'entregue', be: 'entregue', rotulo: 'Entregue', entregue_em: '2026-12-11T23:03:00Z',
+    historico: [{ em: '2026-12-11T23:03:00Z', estado: 'entregue', mensagem: 'Baixa no Winthor' }], link: 'https://rastreamento.bisturi.com.br/#/tracking/1' }, -3);
+  assert.ok(ent.includes('Baixa em 11/12'));
+  assert.ok(ent.includes('A hora da entrega não vem do Winthor. Baixa vista em 11/12.'));
+  assert.ok(!ent.includes('entregue no prazo'));
+  const saiu = htmlResultadoRastreio({ ...BE, situacao: 'saiu', be: 'saiu', rotulo: 'Saiu para entrega', coletado_em: '2026-12-07T11:46:00Z', historico: [] }, -3);
+  assert.ok(saiu.includes('Saiu para entrega em 07/12 08:46'));
+  assert.ok(!saiu.includes('no prazo'));
+});
+
+test('filtro de situação e de transportadora com Bisturi Express', () => {
+  assert.deepEqual(OPCOES_SITUACAO_RASTREIO.find(([v]) => v === 'sem_baixa'), ['sem_baixa', 'Sem baixa (Bisturi Express)']);
+  const lista = [
+    { pedido_id: 'a', situacao: 'transito', fonte: 'bisturi_express', be: 'sem_baixa', atrasado: false, transportadora: 'Bisturi Express NIT' },
+    { pedido_id: 'b', situacao: 'transito', fonte: 'bisturi_express', be: 'atrasado', atrasado: true, transportadora: 'Bisturi Express SG' },
+    { pedido_id: 'c', situacao: 'transito', fonte: 'intelipost', be: null, atrasado: true, transportadora: 'Azul Cargo' },
+  ];
+  const ids = (x) => x.map((p) => p.pedido_id);
+  assert.deepEqual(ids(filtrarRastreio(lista, 'sem_baixa', '')), ['a']);
+  assert.deepEqual(ids(filtrarRastreio(lista, 'atrasado', '')), ['b', 'c']);
+  assert.deepEqual(ids(filtrarRastreio(lista, '', 'be')), ['a', 'b']);
+  assert.deepEqual(ids(filtrarRastreio(lista, 'atrasado', 'Azul Cargo')), ['c']);
+  assert.deepEqual(ids(filtrarRastreio(lista, '', '')), ['a', 'b', 'c']);
 });
