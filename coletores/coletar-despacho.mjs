@@ -11,6 +11,7 @@ import { upsertSql, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { prazoDoPedido, situacao, chegouAtrasado, camposDoPedido } from './despacho-regras.mjs';
+import { conferirDevolucoes } from './devolucoes.mjs';
 
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
@@ -170,6 +171,15 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     if (linhas.length) partes.push(upsertSql('despacho_aberto', linhas, ['pedido_id']));
     if (historico.length) partes.push(upsertSql('despacho_historico', historico, ['pedido_id']));
     await aplicar(`${partes.join(';\n')};\n`);
+
+    // Devolução depois de faturar (nota de entrada na OMS): bloco à parte, a falha só avisa e o despacho segue gravado.
+    try {
+      const dev = await conferirDevolucoes({ agoraMs }, { vtex, d1, log });
+      await aplicar(`${dev.sql.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
+      log(`Devoluções: ${dev.conferidos} conferidos, ${dev.total} totais, ${dev.parcial} parciais${dev.falhas ? `, ${dev.falhas} falhas` : ''}`);
+    } catch (e) {
+      log(`Aviso: devoluções puladas (${limparErro(e, segredos).split('\n')[0].slice(0, 80)}).`);
+    }
 
     await registrarColeta(d1, { fonte: 'despacho', quando, ok: 1, registros: linhas.length, erro: null });
     log(`Despacho: ${linhas.length} em aberto, ${historico.length} faturados, ${novos.length} casos novos`);
