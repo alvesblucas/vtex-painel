@@ -6,7 +6,7 @@ const AGORA = Date.parse('2026-12-07T15:00:00Z');
 const em = (min) => new Date(AGORA + min * 60000).toISOString();
 
 test('rótulos de situação e fonte', () => {
-  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado', levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência', na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu', be_em_entrega: 'Em entrega', be_aguardando_saida: 'Aguardando saída', be_saiu: 'Saiu para entrega', be_sem_baixa: 'Sem baixa', be_atrasado: 'Entrega atrasada', be_entregue: 'Entregue' });
+  assert.deepEqual(ROTULO_SITUACAO, { atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra', faturado: 'Aguardando coleta', faturado_atrasado: 'Faturado com atraso', coletado: 'Coletado', nao_coletado: 'Não coletado', levar_agencia: 'Levar à agência', levar_agencia_hoje: 'Levar à agência até 14h', nao_entregue_agencia: 'Não entregue na agência', na_agencia: 'Na agência', magalu_sem_dado: 'Sem dado da Magalu', be_em_entrega: 'Em entrega', be_aguardando_saida: 'Aguardando saída', be_saiu: 'Saiu para entrega', be_sem_baixa: 'Sem baixa', be_atrasado: 'Entrega atrasada', be_entregue: 'Entregue', devolvido: 'Devolvido' });
 });
 
 test('mensagemVazia: coleta ainda não concluída x lista realmente vazia', () => {
@@ -354,4 +354,30 @@ test('Marketplaces: situações da Bisturi Express', () => {
   assert.match(l, /class="faturado"/);
   const atr = linhaPedido({ marketplace: 'Venâncio', pedido_id: 'VNC-2', compra: '2026-12-08T22:37:00Z', prazo: '2026-12-09T20:00:00Z', prazo_fonte: 'regra', status: 'invoiced', situacao: 'be_atrasado', faturado: '2026-12-09T15:00:00Z', chegou_atrasado: false }, agora, -3);
   assert.match(atr, /st-erro"><i aria-hidden="true"><\/i>Entrega atrasada/);
+});
+
+test('devolução: Marketplaces mostra Devolvido esmaecido e fora da contagem; parcial ganha a marca', () => {
+  const agora = Date.parse('2026-12-09T18:00:00Z');
+  const base = { marketplace: 'Pague Menos', pedido_id: 'PGM-1-01', compra: '2026-12-08T12:00:00Z', prazo: '2026-12-09T20:00:00Z', status: 'invoiced', faturado: '2026-12-09T13:00:00Z' };
+  const dv = linhaPedido({ ...base, situacao: 'devolvido', devolucao: 'total' }, agora, -3);
+  assert.match(dv, /<tr class="faturado">/);
+  assert.match(dv, /st-fora[^>]*><i[^>]*><\/i>Devolvido</);
+  assert.ok(!dv.includes('devolução parcial'));
+  const pa = linhaPedido({ ...base, situacao: 'nao_coletado', devolucao: 'parcial' }, agora, -3);
+  assert.match(pa, /st-aviso[^>]*><i[^>]*><\/i>devolução parcial</);
+  const c = contarSituacoes([{ situacao: 'devolvido' }, { situacao: 'faturado' }]);
+  assert.equal(c.faturado, 1);
+});
+
+test('devolução: Rastreio com pílula Devolvido, marca parcial, filtro e card da busca', () => {
+  const base = { canal: 'Pague Menos', transportadora: 'Total', nf: '402037', ultimo_evento: null, previsao: null, atrasado: false, historico: [] };
+  const dv = { ...base, pedido_id: 'PGM-1', situacao: 'devolvido', rotulo: 'Devolvido', devolucao: 'total', be: null };
+  const pa = { ...base, pedido_id: 'RDM-2', situacao: 'aguardando', rotulo: 'Aguardando coleta', devolucao: 'parcial', be: null };
+  assert.match(linhaRastreio(dv, -3), /st-fora[^>]*><i[^>]*><\/i>Devolvido</);
+  assert.match(linhaRastreio(pa, -3), /st-aviso[^>]*><i[^>]*><\/i>devolução parcial</);
+  assert.ok(OPCOES_SITUACAO_RASTREIO.some(([v, t]) => v === 'devolvido' && t === 'Devolvidos'));
+  assert.deepEqual(filtrarRastreio([dv, pa], 'devolvido', '').map((p) => p.pedido_id), ['PGM-1']);
+  const card = htmlResultadoRastreio(dv, -3);
+  assert.match(card, /nota de entrada/);
+  assert.ok(!/sem atualização/.test(card));
 });

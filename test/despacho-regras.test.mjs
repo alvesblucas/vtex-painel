@@ -216,3 +216,14 @@ test('coletaDoFaturado da Bisturi Express: situação pelas noites, antes do "co
   const cancelado = { ...be, ras_situacao: 'cancelado', prazo: '2026-12-12T20:00:00Z' };
   assert.deepEqual(coletaDoFaturado(cancelado, agora, -3), coletaDoFaturado({ ...cancelado, fonte: 'intelipost' }, agora, -3));
 });
+
+test('coletaDoFaturado: devolução total vira devolvido sem forçar visível; parcial segue a regra normal', () => {
+  const agora = Date.parse('2026-12-09T15:00:00Z');
+  const hoje = { prazo: '2026-12-10T02:59:59Z', faturado: '2026-12-09T13:00:00Z' };
+  const passou = { prazo: '2026-12-08T02:59:59Z', faturado: '2026-12-07T13:00:00Z' };
+  assert.deepEqual(coletaDoFaturado({ ...hoje, ras_situacao: 'aguardando', devolucao: 'total' }, agora, -3), { situacao: 'devolvido', visivel: true });
+  assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: 'aguardando', devolucao: 'total' }, agora, -3), { situacao: 'devolvido', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'bisturi_express', ras_situacao: 'transito', ras_estado: 'em_entrega', noites_sem_baixa: 3, previsao: passou.prazo, nf_emissao: passou.faturado, devolucao: 'total' }, agora, -3),
+    { situacao: 'devolvido', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: 'aguardando', devolucao: 'parcial' }, agora, -3), { situacao: 'nao_coletado', visivel: true });
+});

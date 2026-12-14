@@ -244,3 +244,28 @@ test('Bisturi Express: entrega atrasada depois dos alertas da Magalu, fora da co
   assert.equal(corpo.contagem.be_sem_baixa, 0);
   assert.ok(!corpo.pedidos.some((p) => 'noites_sem_baixa' in p || 'ras_estado' in p || 'fonte' in p));
 });
+
+test('devolução: total vira "devolvido" fora das contagens e some depois do prazo; parcial segue com a marca', async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-03-08T15:00:00Z') });
+  t.after(() => mock.timers.reset());
+  const db = await banco();
+  const agora = Date.now();
+  const hoje = new Date(agora - 3 * HORA).toISOString().slice(0, 10);
+  const ras = (id) => db.prepare('INSERT INTO rastreio (pedido_id, situacao, atualizado) VALUES (?,?,?)').bind(id, 'aguardando', iso(agora)).run();
+  const dev = (id, tipo) => db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)').bind(id, tipo, 100, tipo === 'total' ? 100 : 40, iso(agora), iso(agora)).run();
+  await hist(db, 'dv', 'AAA', hoje, 600, { prazo: iso(agora + 10 * HORA), faturado: iso(agora - 2 * HORA) });
+  await ras('dv'); await dev('dv', 'total');
+  await hist(db, 'dv-velho', 'BBB', '2026-03-05', 600, { prazo: '2026-03-05T20:00:00.000Z', faturado: '2026-03-05T12:00:00.000Z' });
+  await ras('dv-velho'); await dev('dv-velho', 'total');
+  await hist(db, 'pa', 'BBB', '2026-03-05', 600, { prazo: '2026-03-05T20:00:00.000Z', faturado: '2026-03-05T12:00:00.000Z' });
+  await ras('pa'); await dev('pa', 'parcial');
+  const { corpo } = await pedir(db, '/api/pedidos/despacho', lista);
+  const por = Object.fromEntries(corpo.pedidos.map((p) => [p.pedido_id, p]));
+  assert.deepEqual(Object.keys(por).sort(), ['dv', 'pa']);
+  assert.equal(por.dv.situacao, 'devolvido');
+  assert.equal(por.dv.devolucao, 'total');
+  assert.equal(por.pa.situacao, 'nao_coletado');
+  assert.equal(por.pa.devolucao, 'parcial');
+  assert.equal(corpo.contagem.faturado, 1);
+  assert.equal(corpo.contagem.nao_coletado, 1);
+});

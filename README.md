@@ -309,6 +309,26 @@ Ligue com `"rastreio": { "bisturiExpress": { "api": { "base": "https://api.bistu
 VTEX) e `"agenda": { "bisturi_express": { "horasMax": 26 } }`. Rode no job do despacho, depois da Magalu, e num cron
 só dele às 20:45 (`45 23 * * *`, UTC) para pegar o lote da noite. A coleta `bisturi_express` aparece em `coletas`.
 
+### Devolução depois de faturar (v0.19.0)
+
+A VTEX mantém o status "Faturado" quando o pedido é cancelado ou devolvido depois da nota. O que muda é que entra
+uma **nota de entrada** (`type: "Input"`, com `restitutions.Refund`) em `packageAttachment.packages`. O texto do
+número dessa nota é livre ("Solicitado cancelamento", "CLI… - CANCELOU") e não entra na regra.
+
+- **Coleta:** o coletor de despacho (`coletar-despacho.mjs`, de 30 em 30 min) confere, só com GET, os faturados que
+  ainda não saíram. São os que estão no rastreio como aguardando, pendente ou fora, os Bisturi Express sem saída e os
+  de marketplace dos últimos 7 dias ainda sem rastreio.
+  - Até 150 pedidos por rodada; cada pedido é conferido no máximo a cada 3 h.
+  - Uma devolução total não é mais conferida.
+  - Grava na tabela `devolucoes` (migração 0014), sem dado pessoal.
+  - Falha nessa conferência só gera `Aviso: devoluções puladas` no log; o despacho segue gravado.
+- **Devolução total** (entradas maiores ou iguais às saídas): vira **Devolvido**.
+  - Na aba Marketplaces, a linha fica esmaecida e não conta em nada.
+  - Na aba Rastreio, aparece por 7 dias no fim da lista, com o filtro "Devolvidos", e não conta em nenhum cartão.
+  - A busca sempre acha o pedido.
+- **Devolução parcial:** o pedido segue normal, porque o resto ainda sai, e ganha a marca "devolução parcial".
+- Log: `Devoluções: N conferidos, X totais, Y parciais`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):

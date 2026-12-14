@@ -81,7 +81,7 @@ test('contagens: atrasado só não entregue; entregue hoje com atraso conta só 
   assert.equal(typeof ag.horas_uteis, 'number');
   assert.ok(ag.horas_uteis > 0);
   assert.equal(corpo.pedidos.find((p) => p.pedido_id === 'TR-01').horas_uteis, null);
-  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado', 'horas_uteis', 'fonte', 'be', 'coletado_em'];
+  const permitidos = ['pedido_id', 'canal', 'transportadora', 'nf', 'situacao', 'rotulo', 'ultimo_evento', 'ultimo_evento_em', 'previsao', 'atrasado', 'entregue_com_atraso', 'nf_emissao', 'consultado', 'horas_uteis', 'fonte', 'be', 'coletado_em', 'devolucao'];
   for (const p of corpo.pedidos) assert.deepEqual(Object.keys(p).sort(), [...permitidos].sort());
   assert.ok('atualizado' in corpo);
 });
@@ -183,4 +183,50 @@ test('entregue só pela API ontem não conta como entregue hoje', async () => {
   const { contagem, pedidos } = await rastreioResumo(db, AGORA_BE, -3, rastreio.REGRAS);
   assert.equal(contagem.entregues_hoje, 0);
   assert.equal(pedidos.length, 0);
+});
+
+test('devolução: total aparece como Devolvido por 7 dias, fora das contagens; parcial conta normal com a marca; busca acha sempre', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  const dev = (id, tipo, detectado) => db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)').bind(id, tipo, 100, 50, detectado, iso(agora)).run();
+  await linha(db, 'DV-NOVO', { situacao: 'aguardando', estado: 'LABEL_CREATED', previsao: iso(agora - DIA) });
+  await dev('DV-NOVO', 'total', iso(agora - 2 * DIA));
+  await linha(db, 'DV-VELHO', { situacao: 'aguardando', estado: 'LABEL_CREATED', nf_emissao: iso(agora - 12 * DIA) });
+  await dev('DV-VELHO', 'total', iso(agora - 8 * DIA));
+  await linha(db, 'DV-BE', { fonte: 'bisturi_express', situacao: 'transito', estado: 'em_entrega', noites_sem_baixa: 3, previsao: iso(agora - 3 * DIA) });
+  await dev('DV-BE', 'total', iso(agora - DIA));
+  await linha(db, 'PA-1', { situacao: 'aguardando', estado: 'LABEL_CREATED' });
+  await dev('PA-1', 'parcial', iso(agora - DIA));
+  await linha(db, 'SEM', { situacao: 'aguardando', estado: 'NEW' });
+  await dev('SEM', null, null);
+  const { corpo } = await pedir(db, '/api/pedidos/rastreio');
+  assert.deepEqual(corpo.contagem, { aguardando: 2, transito: 0, saiu: 0, atrasado: 0, problema: 0, entregues_hoje: 0, alerta: 0 });
+  const ids = corpo.pedidos.map((p) => p.pedido_id);
+  assert.ok(!ids.includes('DV-VELHO'));
+  assert.deepEqual(ids.slice(-2).sort(), ['DV-BE', 'DV-NOVO'], 'devolvidos no fim');
+  const p = Object.fromEntries(corpo.pedidos.map((x) => [x.pedido_id, x]));
+  for (const id of ['DV-NOVO', 'DV-BE']) {
+    assert.equal(p[id].situacao, 'devolvido', id);
+    assert.equal(p[id].rotulo, 'Devolvido', id);
+    assert.equal(p[id].atrasado, false, id);
+    assert.equal(p[id].be, null, id);
+    assert.equal(p[id].devolucao, 'total', id);
+  }
+  assert.equal(p['PA-1'].devolucao, 'parcial');
+  assert.equal(p['PA-1'].situacao, 'aguardando');
+  assert.equal(p.SEM.devolucao, null);
+  const busca = await pedir(db, '/api/pedidos/rastreio?q=DV-VELHO');
+  assert.equal(busca.corpo.resultados[0].rotulo, 'Devolvido');
+  assert.equal(busca.corpo.resultados[0].situacao, 'devolvido');
+  assert.equal(busca.corpo.resultados[0].devolucao, 'total');
+});
+
+test('devolução total com rastreio em problema não conta no alerta', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  await linha(db, 'DV-PR', { situacao: 'problema', estado: 'DELIVERY_FAILED' });
+  await db.prepare('INSERT INTO devolucoes (pedido_id, tipo, valor_saida, valor_entrada, detectado, conferido) VALUES (?,?,?,?,?,?)').bind('DV-PR', 'total', 1, 1, iso(agora), iso(agora)).run();
+  const { corpo } = await pedir(db, '/api/pedidos/rastreio');
+  assert.equal(corpo.contagem.alerta, 0);
+  assert.equal(corpo.contagem.problema, 0);
 });

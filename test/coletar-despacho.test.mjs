@@ -207,8 +207,8 @@ test('nenhum dado pessoal no SQL', async () => {
   const f = pedido('F-01', 'AAA', '2026-12-07T12:00:00.000Z', { status: 'invoiced', invoicedDate: '2026-12-08T02:30:00.000Z' });
   const { deps, sqls } = await montar(vtexFalso({ abertos: [a], faturados: [f] }));
   await rodar(deps);
-  assert.equal(sqls.length, 1);
-  for (const s of ['fulano@exemplo.com', '12345678909', 'Zeferino', 'Quintanilha']) assert.ok(!sqls[0].includes(s), s);
+  assert.equal(sqls.length, 2); // despacho + devoluções
+  for (const s of ['fulano@exemplo.com', '12345678909', 'Zeferino', 'Quintanilha']) assert.ok(sqls.every((q) => !q.includes(s)), s);
 });
 
 test('feriados do ano seguinte entram no prazo de fim de ano', async () => {
@@ -287,4 +287,28 @@ test('detalhe do histórico falha: pedido pulado e coleta segue', async () => {
   assert.deepEqual((await todas(db, 'despacho_historico')).map((h) => h.pedido_id), ['F-01', 'F-03']);
   assert.ok(logs.some((m) => m.includes('F-02')));
   assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
+});
+
+test('devolução: faturado com nota de entrada vira total em devolucoes, com log', async () => {
+  const f = pedido('F-DEV', 'AAA', '2026-12-07T12:00:00.000Z', {
+    status: 'invoiced', invoicedDate: '2026-12-07T14:00:00.000Z',
+    packageAttachment: { packages: [{ invoiceNumber: '1', invoiceValue: 500, issuanceDate: '2026-12-07T14:00:00.000Z' }, { type: 'Input', invoiceNumber: 'Solicitado cancelamento', invoiceValue: 500 }] },
+  });
+  const { db, deps, logs } = await montar(vtexFalso({ faturados: [f] }));
+  await rodar(deps);
+  const [d] = await todas(db, 'devolucoes');
+  assert.equal(d.pedido_id, 'F-DEV');
+  assert.equal(d.tipo, 'total');
+  assert.ok(logs.some((m) => /^Devoluções: 1 conferidos, 1 totais, 0 parciais/.test(m)), logs.join('\n'));
+});
+
+test('devolução: falha na conferência só avisa; o despacho grava e registra ok', async () => {
+  const a = pedido('A-01', 'AAA', '2026-12-07T12:00:00.000Z');
+  const { db, deps, logs } = await montar(vtexFalso({ abertos: [a] }));
+  const consulta = deps.d1.consulta;
+  deps.d1 = { consulta: (s, p) => (/devolucoes/.test(s) ? Promise.reject(new Error('D1 fora do ar')) : consulta(s, p)) };
+  await rodar(deps);
+  assert.equal((await todas(db, 'despacho_aberto')).length, 1);
+  assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
+  assert.ok(logs.some((m) => /^Aviso: devoluções puladas \(D1 fora do ar\)/.test(m)), logs.join('\n'));
 });
