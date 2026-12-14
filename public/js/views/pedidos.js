@@ -15,6 +15,8 @@ export const ROTULO_SITUACAO = {
   // atraso do faturamento.
   be_em_entrega: 'Em entrega', be_aguardando_saida: 'Aguardando saída', be_saiu: 'Saiu para entrega', be_sem_baixa: 'Sem baixa',
   be_atrasado: 'Entrega atrasada', be_entregue: 'Entregue',
+  // Devolução total depois de faturar (nota de entrada na VTEX): não vai sair, fica esmaecido e fora das contagens.
+  devolvido: 'Devolvido',
 };
 const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro',
   levar_agencia: 'ok', levar_agencia_hoje: 'aviso', nao_entregue_agencia: 'erro', na_agencia: 'ok',
@@ -22,7 +24,9 @@ const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: '
 // Faturados (linha esmaecida, status com a hora da nota); os que aguardam coleta contam no cartão Faturados.
 const MAGALU = ['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'na_agencia', 'magalu_sem_dado'];
 const BISTURI_EXPRESS = ['be_em_entrega', 'be_aguardando_saida', 'be_saiu', 'be_sem_baixa', 'be_atrasado', 'be_entregue'];
-const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado', ...MAGALU, ...BISTURI_EXPRESS]);
+const FATURADO = new Set(['faturado', 'faturado_atrasado', 'coletado', 'nao_coletado', 'devolvido', ...MAGALU, ...BISTURI_EXPRESS]);
+// Devolução parcial: o resto da mercadoria ainda sai; só marca a linha.
+const marcaParcial = (p) => (p.devolucao === 'parcial' ? ` ${pill('aviso', 'devolução parcial')}` : '');
 const AGUARDA_COLETA = new Set(['faturado', 'faturado_atrasado', 'nao_coletado', ...MAGALU]);
 const A_PARTE = new Set(['coletado', 'nao_coletado', 'nao_entregue_agencia', 'levar_agencia_hoje']); // contam também à parte
 
@@ -429,7 +433,7 @@ export function linhaPedido(p, agora, fuso) {
       <td class="num">${esc(quando(p.compra, fuso))}</td>
       <td class="num">${esc(quando(p.prazo, fuso))}</td>
       <td class="st">${esc(sit === 'coletado' ? textoFaturado(p.coletado_em, agora, fuso, 'Coletado') : sit === 'na_agencia' ? textoFaturado(p.na_agencia_em, agora, fuso, 'Na agência') : faturado ? textoFaturado(p.faturado, agora, fuso) : rotuloStatus(p.status))}</td>
-      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${selo}${etq}</td>
+      <td>${pill(PILULA[sit] ?? 'fora', ROTULO_SITUACAO[sit] ?? sit)}${marcaParcial(p)}${selo}${etq}</td>
     </tr>`;
 }
 
@@ -503,9 +507,9 @@ const prazoTxt = (r) => (r.situacao === 'entregue'
   : r.atrasado ? 'atrasado' : r.previsao ? 'no prazo' : '');
 
 function pilulasRastreio(r) {
-  if (r.be) return pill(PILULA_BE[r.be] ?? 'fora', r.rotulo);
+  if (r.be) return `${pill(PILULA_BE[r.be] ?? 'fora', r.rotulo)}${marcaParcial(r)}`;
   const atraso = r.atrasado ? ` ${pill('erro', 'atrasado')}` : r.entregue_com_atraso ? ` ${pill('aviso', 'entregue com atraso')}` : '';
-  return `${pill(PILULA_RASTREIO[r.situacao] ?? 'fora', r.rotulo)}${atraso}`;
+  return `${pill(PILULA_RASTREIO[r.situacao] ?? 'fora', r.rotulo)}${atraso}${marcaParcial(r)}`;
 }
 
 // Quando o pedido foi consultado na Intelipost: hora se hoje, data se outro dia; parado há 1 dia ou mais (e ainda não
@@ -539,7 +543,7 @@ export function linhaRastreio(r, fuso) {
 
 export const OPCOES_SITUACAO_RASTREIO = [['aguardando', 'Aguardando coleta'], ['pendente', 'Ainda não consultado'], ['transito', 'Em trânsito'],
   ['saiu', 'Saiu para entrega'], ['atrasado', 'Atrasados'], ['problema', 'Problema na entrega'], ['entregue', 'Entregues hoje'],
-  ['fora', 'Não está na Intelipost'], ['sem_baixa', 'Sem baixa (Bisturi Express)']];
+  ['fora', 'Não está na Intelipost'], ['sem_baixa', 'Sem baixa (Bisturi Express)'], ['devolvido', 'Devolvidos']];
 
 const LOTE_RASTREIO = 100;
 
@@ -574,6 +578,10 @@ export function htmlResultadoRastreio(r, fuso) {
   if (r.situacao === 'fora') {
     return `<article class="resultado-rastreio"><h3>Pedido ${esc(r.pedido_id)}</h3><p class="muted">${partes}</p>
       <p>${pill('fora', r.rotulo)} Esse pedido não está na Intelipost (entrega do marketplace ou ainda não enviado). Confira no portal do marketplace.</p></article>`;
+  }
+  if (r.situacao === 'devolvido') {
+    return `<article class="resultado-rastreio"><h3>Pedido ${esc(r.pedido_id)}</h3><p class="muted">${partes}</p>
+      <p>${pill('fora', r.rotulo)} A VTEX registrou a devolução do pedido inteiro (nota de entrada). Ele não vai sair.</p></article>`;
   }
   const evento = r.ultimo_evento ? `${esc(r.ultimo_evento)} <span class="muted">(${esc(quando(r.ultimo_evento_em, fuso))})</span>` : '<span class="muted">sem eventos ainda</span>';
   const baixa = r.be ? (r.historico ?? []).find((h) => h.mensagem === EVENTO_BAIXA) : null;
