@@ -155,3 +155,17 @@ test('rastreio.magalu: prefixo obrigatório, inválido e ausente', () => {
   delete o.rastreio.magalu;
   assert.equal('magalu' in validarConfig(o).rastreio, false);
 });
+
+test('rastreio.bisturiExpress: objeto, tetos opcionais e ausente', () => {
+  const o = exemplo();
+  o.rastreio = { semIntelipost: [], bisturiExpress: {} };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress, {});
+  o.rastreio.bisturiExpress = { abrirMax: 50, releituraMax: 100 };
+  assert.deepEqual(validarConfig(o).rastreio.bisturiExpress, { abrirMax: 50, releituraMax: 100 });
+  for (const be of ['x', { abrirMax: 0 }, { abrirMax: 'x' }, { releituraMax: 1.5 }]) {
+    o.rastreio.bisturiExpress = be;
+    assert.throws(() => validarConfig(o), /rastreio\.bisturiExpress:/);
+  }
+  delete o.rastreio.bisturiExpress;
+  assert.equal('bisturiExpress' in validarConfig(o).rastreio, false);
+});

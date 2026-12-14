@@ -138,6 +138,12 @@ export function validarConfig(obj) {
     erros.push('rastreio.magalu: { prefixo: código do afiliado (ex.: MGZ) }');
   }
 
+  const be = ehObjeto(o.rastreio) ? o.rastreio.bisturiExpress : undefined;
+  const inteiroPositivo = (x) => x === undefined || (Number.isInteger(x) && x > 0);
+  if (be !== undefined && (!ehObjeto(be) || !inteiroPositivo(be.abrirMax) || !inteiroPositivo(be.releituraMax))) {
+    erros.push('rastreio.bisturiExpress: { abrirMax?, releituraMax? } (inteiros positivos)');
+  }
+
   if (erros.length) throw new Error(`Configuração inválida:\n- ${erros.join('\n- ')}`);
 
   const config = {
@@ -164,6 +170,7 @@ export function validarConfig(obj) {
     if (raia !== undefined) config.rastreio.raia = { prefixo: raia.prefixo, status: [...(raia.status ?? RAIA_STATUS_PADRAO)] };
     if (amazon !== undefined) config.rastreio.amazon = { marketplaceId: amazon.marketplaceId ?? AMAZON_MARKETPLACE_PADRAO };
     if (magalu !== undefined) config.rastreio.magalu = { prefixo: magalu.prefixo };
+    if (be !== undefined) config.rastreio.bisturiExpress = structuredClone(be);
   }
   return config;
 }
