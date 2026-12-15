@@ -72,7 +72,9 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
   if (sit === 'nao_entregue_agencia') tom = 'vermelho';
   else if (sit === 'levar_agencia_hoje' && tom === 'neutro') tom = 'amarelo';
 
-  const problema = /^MZN-.+_DBA$/.test(String(p.pedido_id ?? '')) ? ETIQUETA_PROBLEMA[p.ras_estado] : undefined;
+  // "Sem etiqueta" logo depois da nota é normal (a Amazon leva uns minutos): só vira problema depois de 1 h.
+  const semEtiquetaCedo = p.ras_estado === 'SEM_PACOTE' && !(ms(p.faturado) <= agoraMs - HORA_MS);
+  const problema = /^MZN-.+_DBA$/.test(String(p.pedido_id ?? '')) && !semEtiquetaCedo ? ETIQUETA_PROBLEMA[p.ras_estado] : undefined;
   const etiqueta = problema ? { problema } : etiquetaDoPedido(p, agoraMs, fuso);
   const magalu14h = MAGALU.has(sit) && Boolean(p.prazo) && diaLocal(ms(p.prazo), fuso) === diaLocal(agoraMs, fuso);
   return {

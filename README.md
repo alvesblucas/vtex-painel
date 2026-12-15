@@ -215,7 +215,8 @@ Cada rodada:
 acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real. No pedido sem DBA, "Enviado"
 (`SHIPPED`) conta como coletado na hora em que o envio foi confirmado na Amazon (não a retirada pela transportadora).
 
-**Pedido cancelado na Amazon** (o pedido inteiro, `fulfillmentStatus: CANCELLED`) depois de faturar (v0.20.1): na aba
+**Pedido cancelado no marketplace** depois de faturar (v0.20.1; Raia e Magalu desde a v0.20.3) — Amazon: o pedido inteiro
+(`fulfillmentStatus: CANCELLED`); Raia: status 96, 97 ou 98; Magalu: todas as entregas canceladas. Na aba
 Marketplaces fica esmaecido como "Cancelado", fora das contagens; na Expedição fica no fim da lista como "Cancelado",
 sem alerta e fora dos quadros, para o estoque não enviar. "Cancelado" da Intelipost segue como antes (pode ser só o
 envio refeito).
@@ -343,7 +344,8 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
 - **Quadros:** Pendentes (a faturar + aguardando coleta), A faturar, Aguardando coleta e Despachados hoje. Clicar
   num quadro filtra a lista.
 - **Filtros:** chips de marketplace, busca por número do pedido ou da NF e "Só com alerta".
-- **Colunas:** Pedido, NF, Canal, Transp., Status, Etiqueta (Amazon), Desde e Prazo de envio. Só o prazo tem cor:
+- **Colunas:** Pedido, NF, Canal, Transp., Status, Etiqueta (Amazon DBA; "sem etiqueta" só depois de 1 h da nota), Desde e
+  Prazo de envio. Só o prazo tem cor:
   vermelho vencido, amarelo vence hoje.
 - **Regras:** as mesmas da aba Marketplaces (prazo, coleta, agência da Magalu, etiqueta da Amazon, Bisturi Express).
   A diferença é que o faturado que ainda não saiu **não some** depois do dia do prazo: fica em vermelho por até

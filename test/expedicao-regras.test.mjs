@@ -200,3 +200,19 @@ test('Amazon sem _DBA (Total Express) não tem etiqueta da Amazon', () => {
   assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).etiqueta, null);
   assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).alerta, false);
 });
+
+test('Raia com status de cancelamento (98) aparece como "Cancelado"', () => {
+  const l = fat({ pedido_id: 'RDM-261207948635', fonte: 'raia', ras_situacao: 'cancelado', ras_estado: '98', prazo: ONTEM_FIM });
+  assert.equal(l.etapa, 'cancelado');
+  assert.equal(l.alerta, false);
+});
+
+test('Amazon "sem etiqueta" só vira alerta 1 h depois da nota (a Amazon leva uns minutos para gerar)', () => {
+  const a = { pedido_id: 'MZN-702-6909499-2261012_DBA', marketplace: 'Amazon', fonte: 'amazon', prazo: AMANHA_FIM, ras_estado: 'SEM_PACOTE' };
+  const recente = fat({ ...a, faturado: '2026-12-15T14:40:00Z' }); // 20 min antes de AGORA
+  assert.equal(recente.alerta, false);
+  assert.equal(recente.etiqueta?.problema, undefined);
+  const velho = fat({ ...a, faturado: '2026-12-15T13:30:00Z' }); // 1h30 antes
+  assert.deepEqual(velho.etiqueta, { problema: 'sem etiqueta' });
+  assert.equal(velho.alerta, true);
+});

@@ -142,14 +142,15 @@ function coletaDaMagalu(p, agoraMs, fusoHoras, fresca) {
 // - ainda aguardando coleta na Intelipost: no prazo como hoje; depois do dia do prazo vira "nao_coletado" e fica;
 // - sem rastreio útil (sem linha, pendente, fora da Intelipost, cancelado): comportamento de antes.
 const RAS_COLETADO = new Set(['transito', 'saiu', 'entregue']);
+const CANCELA_PEDIDO = new Set(['amazon', 'raia', 'magalu']);
 // Magalu (fonte 'magalu', não cancelado): etapas da agência (coletaDaMagalu); com dado velho, alerta vira magalu_sem_dado.
 export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca = false } = {}) {
   const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
   // Devolução total depois de faturar (nota de entrada na OMS): não vai sair; nunca vira alerta.
   if (p.devolucao === 'total') return { situacao: 'devolvido', visivel };
-  // Pedido cancelado na Amazon (o pedido inteiro, não só a etiqueta): não vai sair. Na Intelipost "cancelado" pode ser
-  // só o envio refeito, então lá segue como antes.
-  if (p.fonte === 'amazon' && p.ras_situacao === 'cancelado') return { situacao: 'cancelado', visivel };
+  // Pedido cancelado no marketplace (Amazon: o pedido; Raia: status 96/97/98; Magalu: todas as entregas): não vai sair.
+  // Na Intelipost e na Bisturi Express "cancelado" pode ser só o envio refeito, então lá segue como antes.
+  if (CANCELA_PEDIDO.has(p.fonte) && p.ras_situacao === 'cancelado') return { situacao: 'cancelado', visivel };
   // Bisturi Express (entrega própria): situação pelas noites sem baixa, antes do "coletado"; alertas ficam visíveis.
   if (p.fonte === 'bisturi_express' && p.ras_situacao !== 'cancelado') {
     const be = situacaoBE({ situacao: p.ras_situacao, estado: p.ras_estado, noites_sem_baixa: p.noites_sem_baixa, previsao: p.previsao, nf_emissao: p.nf_emissao }, agoraMs, fusoHoras);
