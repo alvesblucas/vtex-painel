@@ -200,3 +200,9 @@ test('Amazon sem _DBA (Total Express) não tem etiqueta da Amazon', () => {
   assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).etiqueta, null);
   assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).alerta, false);
 });
+
+test('Raia com status de cancelamento (98) aparece como "Cancelado"', () => {
+  const l = fat({ pedido_id: 'RDM-261207948635', fonte: 'raia', ras_situacao: 'cancelado', ras_estado: '98', prazo: ONTEM_FIM });
+  assert.equal(l.etapa, 'cancelado');
+  assert.equal(l.alerta, false);
+});

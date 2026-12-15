@@ -174,7 +174,7 @@ test('Magalu: coletado e cancelado', () => {
   const col = { ...MGZ, ras_situacao: 'transito', na_agencia_em: '2026-12-11T13:10:00.000Z', coletado_em: '2026-12-11T17:11:00.000Z' };
   assert.deepEqual(sit(col, br('2026-12-11', '15:00')), { situacao: 'coletado', visivel: true });
   assert.deepEqual(sit(col, br('2026-12-13', '15:00')), { situacao: 'coletado', visivel: false });
-  assert.deepEqual(sit({ ...MGZ, ras_situacao: 'cancelado' }, br('2026-12-13', '10:00')), { situacao: 'faturado', visivel: false });
+  assert.deepEqual(sit({ ...MGZ, ras_situacao: 'cancelado' }, br('2026-12-13', '10:00')), { situacao: 'cancelado', visivel: false });
 });
 
 test('Magalu: dado velho troca os alertas por "sem dado"', () => {
@@ -257,4 +257,13 @@ test('coletaDoFaturado: Amazon cancelada vira "cancelado"; cancelado de outra fo
   const passou = { prazo: '2026-12-08T02:59:59Z', faturado: '2026-12-07T13:00:00Z' };
   assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'amazon', ras_situacao: 'cancelado' }, agora, -3), { situacao: 'cancelado', visivel: false });
   assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'intelipost', ras_situacao: 'cancelado' }, agora, -3), { situacao: 'faturado', visivel: false });
+});
+
+test('coletaDoFaturado: cancelado na Raia e na Magalu também vira "cancelado"; Bisturi Express não', () => {
+  const agora = Date.parse('2026-12-09T15:00:00Z');
+  const passou = { prazo: '2026-12-08T02:59:59Z', faturado: '2026-12-07T13:00:00Z' };
+  for (const fonte of ['raia', 'magalu']) {
+    assert.equal(coletaDoFaturado({ ...passou, fonte, ras_situacao: 'cancelado' }, agora, -3).situacao, 'cancelado', fonte);
+  }
+  assert.notEqual(coletaDoFaturado({ ...passou, fonte: 'bisturi_express', ras_situacao: 'cancelado' }, agora, -3).situacao, 'cancelado');
 });

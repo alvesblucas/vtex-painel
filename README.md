@@ -215,7 +215,8 @@ Cada rodada:
 acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real. No pedido sem DBA, "Enviado"
 (`SHIPPED`) conta como coletado na hora em que o envio foi confirmado na Amazon (não a retirada pela transportadora).
 
-**Pedido cancelado na Amazon** (o pedido inteiro, `fulfillmentStatus: CANCELLED`) depois de faturar (v0.20.1): na aba
+**Pedido cancelado no marketplace** depois de faturar (v0.20.1; Raia e Magalu desde a v0.20.3) — Amazon: o pedido inteiro
+(`fulfillmentStatus: CANCELLED`); Raia: status 96, 97 ou 98; Magalu: todas as entregas canceladas. Na aba
 Marketplaces fica esmaecido como "Cancelado", fora das contagens; na Expedição fica no fim da lista como "Cancelado",
 sem alerta e fora dos quadros, para o estoque não enviar. "Cancelado" da Intelipost segue como antes (pode ser só o
 envio refeito).
