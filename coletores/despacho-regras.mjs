@@ -217,3 +217,13 @@ export function camposDoPedido(pedido) {
     faturado: isoOuNull(pedido?.invoicedDate),
   };
 }
+
+// Nota de saída e transportadora do pedido faturado (OMS). Notas de entrada (devolução, type "Input") ficam de fora;
+// várias notas de saída viram "n1, n2". Sem courier no pacote, usa a transportadora da logística.
+export function notaETransportadora(pedido) {
+  const saida = (pedido?.packageAttachment?.packages ?? []).filter((k) => k?.type !== 'Input');
+  const nfs = [...new Set(saida.map((k) => String(k?.invoiceNumber ?? '').trim()).filter(Boolean))];
+  const courier = saida.map((k) => String(k?.courier ?? '').trim()).find(Boolean);
+  const logistica = (pedido?.shippingData?.logisticsInfo ?? []).map((l) => String(l?.deliveryCompany ?? '').trim()).find(Boolean);
+  return { nf: nfs.length ? nfs.join(', ') : null, transportadora: courier || logistica || null };
+}

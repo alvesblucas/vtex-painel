@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado, coletaDoFaturado, liberacaoEtiqueta, etiquetaDoPedido,
+  ehDiaUtil, proximoDiaUtil, prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, faturadoVisivel, situacaoFaturado, coletaDoFaturado, liberacaoEtiqueta, etiquetaDoPedido, notaETransportadora,
 } from '../coletores/despacho-regras.mjs';
 
 const R1 = { diasUteis: 1 };
@@ -226,4 +226,28 @@ test('coletaDoFaturado: devolução total vira devolvido sem forçar visível; p
   assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'bisturi_express', ras_situacao: 'transito', ras_estado: 'em_entrega', noites_sem_baixa: 3, previsao: passou.prazo, nf_emissao: passou.faturado, devolucao: 'total' }, agora, -3),
     { situacao: 'devolvido', visivel: false });
   assert.deepEqual(coletaDoFaturado({ ...passou, ras_situacao: 'aguardando', devolucao: 'parcial' }, agora, -3), { situacao: 'nao_coletado', visivel: true });
+});
+
+test('notaETransportadora: nota de saída e courier do pacote', () => {
+  const p = { packageAttachment: { packages: [{ type: 'Output', invoiceNumber: '404968', courier: 'ECTBR' }] } };
+  assert.deepEqual(notaETransportadora(p), { nf: '404968', transportadora: 'ECTBR' });
+});
+
+test('notaETransportadora: ignora nota de entrada', () => {
+  const p = { packageAttachment: { packages: [
+    { type: 'Output', invoiceNumber: '404968', courier: 'X' }, { type: 'Input', invoiceNumber: '9001', courier: 'X' }] } };
+  assert.equal(notaETransportadora(p).nf, '404968');
+});
+
+test('notaETransportadora: duas notas de saída separadas por vírgula, sem repetir', () => {
+  const p = { packageAttachment: { packages: [
+    { invoiceNumber: '404968', courier: 'X' }, { invoiceNumber: '404970', courier: 'X' }, { invoiceNumber: '404968' }] } };
+  assert.equal(notaETransportadora(p).nf, '404968, 404970');
+});
+
+test('notaETransportadora: sem courier usa deliveryCompany; sem nada, nulos', () => {
+  const p = { packageAttachment: { packages: [{ invoiceNumber: '1' }] },
+    shippingData: { logisticsInfo: [{ deliveryCompany: 'Transp Y' }] } };
+  assert.equal(notaETransportadora(p).transportadora, 'Transp Y');
+  assert.deepEqual(notaETransportadora({}), { nf: null, transportadora: null });
 });

@@ -7,16 +7,19 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
 import { canalDe, diaLocal } from './pedidos-regras.mjs';
-import { upsertSql, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
+import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
-import { prazoDoPedido, situacao, chegouAtrasado, camposDoPedido } from './despacho-regras.mjs';
+import { prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, notaETransportadora } from './despacho-regras.mjs';
 import { conferirDevolucoes } from './devolucoes.mjs';
 
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
 const PARALELO = 5;
 const PAGINAS = 30;
+// NF de faturados já gravados sem ela (antes da migração 0015 ou detalhe indisponível): até tantos por rodada.
+const COMPLETAR_NF_MAX = 100;
+const COMPLETAR_NF_DIAS = 7;
 
 export const STATUS_ABERTOS = [
   'order-created', 'order-accepted', 'on-order-completed', 'payment-pending',
@@ -160,6 +163,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
           pedido_id: c.id, marketplace: canalDe(p, cfg), dia: diaLocal(c.faturado, cfg.fusoHoras), compra,
           chegou_vtex: c.criado, prazo, prazo_fonte: fonte, faturado: c.faturado,
           folga_min: prazo ? Math.round((Date.parse(prazo) - Date.parse(c.faturado)) / 60000) : null,
+          ...notaETransportadora(p),
         });
       }
     }
@@ -167,10 +171,24 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
       throw new Error(`${stats.falhas} de ${stats.tentativas} detalhes de pedido falharam`);
     }
 
+    // Completa NF/transportadora do histórico recente sem elas. Falhas contadas à parte: não derrubam a coleta.
+    const noHistorico = new Set(historico.map((h) => h.pedido_id));
+    const semNf = (await d1.consulta('SELECT pedido_id FROM despacho_historico WHERE nf IS NULL AND dia >= ? ORDER BY faturado DESC LIMIT ?',
+      [diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), COMPLETAR_NF_MAX]))
+      .map((r) => r.pedido_id).filter((id) => !noHistorico.has(id));
+    const completados = semNf.length
+      ? await abrir(vtex, semNf.map((orderId) => ({ orderId })), { usarResumo: false, stats: { tentativas: 0, falhas: 0 }, log })
+      : [];
+    const atualizarNf = completados.map((p) => {
+      const { nf, transportadora } = notaETransportadora(p);
+      return `UPDATE despacho_historico SET nf = ${sqlValor(nf)}, transportadora = ${sqlValor(transportadora)} WHERE pedido_id = ${sqlValor(p.orderId)}`;
+    });
+
     const partes = ['DELETE FROM despacho_aberto'];
     if (linhas.length) partes.push(upsertSql('despacho_aberto', linhas, ['pedido_id']));
     if (historico.length) partes.push(upsertSql('despacho_historico', historico, ['pedido_id']));
-    await aplicar(`${partes.join(';\n')};\n`);
+    partes.push(...atualizarNf);
+    await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
 
     // Devolução depois de faturar (nota de entrada na OMS): bloco à parte, a falha só avisa e o despacho segue gravado.
     try {
@@ -182,7 +200,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     }
 
     await registrarColeta(d1, { fonte: 'despacho', quando, ok: 1, registros: linhas.length, erro: null });
-    log(`Despacho: ${linhas.length} em aberto, ${historico.length} faturados, ${novos.length} casos novos`);
+    log(`Despacho: ${linhas.length} em aberto, ${historico.length} faturados, ${novos.length} casos novos${completados.length ? `, ${completados.length} NF completadas` : ''}`);
     return { abertos: linhas.length, faturados: historico.length, novos };
   } catch (e) {
     try {
