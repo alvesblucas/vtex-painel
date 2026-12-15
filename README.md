@@ -342,7 +342,8 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   A diferença é que o faturado que ainda não saiu **não some** depois do dia do prazo: fica em vermelho por até
   15 dias. "Despachados hoje" conta o que saiu hoje (data da coleta ou da entrega na agência), qualquer que seja o
   prazo.
-- **Modo TV:** botão na sub-aba ou o endereço `#pedidos/expedicao?tv=1`. Esconde menu e filtros, aumenta a letra
+- **Endereço:** a etapa, o marketplace e "só com alerta" ficam no endereço (`#pedidos/expedicao?etapa=aguardando&mkt=Magalu&alerta=1`), então a TV reabre no mesmo filtro depois de uma recarga.
+- **Modo TV:** botão na sub-aba ou `tv=1` no endereço. Esconde menu e filtros, aumenta a letra
   e passa 15 pedidos por página a cada 15 s. Sai com Esc ou com o botão. A tela cheia só abre pelo botão (o
   navegador exige um clique).
 - **Dados:** `/api/pedidos/expedicao` (aba `pedidos`). A tela recarrega sozinha a cada 5 min.

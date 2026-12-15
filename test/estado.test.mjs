@@ -172,3 +172,17 @@ test('Modo TV: tv=1 só na Expedição, lido e mantido no hash canônico', () =>
   assert.equal('tv' in lerHash('#pedidos/marketplaces?tv=1', '2026-12-15'), false);
   assert.equal(montarHash('pedidos', h.filtros, 'marketplaces', { tv: true }), '#pedidos/marketplaces');
 });
+
+test('Expedição: filtros (etapa, marketplace, alerta) no hash, só nessa sub-aba', () => {
+  const h = lerHash('#pedidos/expedicao?etapa=aguardando&mkt=Magalu&alerta=1&tv=1', '2026-12-15');
+  assert.equal(h.etapa, 'aguardando');
+  assert.equal(h.mkt, 'Magalu');
+  assert.equal(h.alerta, true);
+  assert.equal(h.tv, true);
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao', h), '#pedidos/expedicao?etapa=aguardando&mkt=Magalu&alerta=1&tv=1');
+  const padrao = lerHash('#pedidos/expedicao?etapa=xyz', '2026-12-15');
+  assert.equal('etapa' in padrao, false);
+  assert.equal(montarHash('pedidos', padrao.filtros, 'expedicao', { etapa: 'pendentes', mkt: '', alerta: false }), '#pedidos/expedicao');
+  assert.equal('mkt' in lerHash('#pedidos/marketplaces?mkt=Magalu', '2026-12-15'), false);
+  assert.equal(montarHash('pedidos', padrao.filtros, 'rastreio', { etapa: 'aguardando', mkt: 'X', alerta: true }), '#pedidos/rastreio');
+});

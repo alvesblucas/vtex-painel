@@ -46,7 +46,14 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
       desde: { tipo: 'saiu', em: saida }, etiqueta: null,
     };
   }
-  const sit = coletaDoFaturado(p, agoraMs, fuso, opcoes).situacao; // ignora `visivel` de propósito
+  let sit = coletaDoFaturado(p, agoraMs, fuso, opcoes).situacao; // ignora `visivel` de propósito
+  // Bisturi Express ainda no estoque (sem DESPACHADO): as noites sem baixa contam também para quem não saiu; aqui
+  // ele segue "Aguardando saída", com alerta quando já passou uma noite.
+  let beParado = false;
+  if (p.fonte === 'bisturi_express' && p.ras_estado === 'aguardando_saida' && (sit === 'be_sem_baixa' || sit === 'be_atrasado')) {
+    beParado = true;
+    sit = 'be_aguardando_saida';
+  }
   // Já saiu sem data conhecida, já está na rua (Bisturi Express) ou não vai sair: fora desta tela.
   if (sit === 'coletado' || sit === 'devolvido' || sit === 'na_agencia') return null;
   if (sit.startsWith('be_') && sit !== 'be_aguardando_saida') return null;
@@ -66,7 +73,7 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
   const magalu14h = MAGALU.has(sit) && Boolean(p.prazo) && diaLocal(ms(p.prazo), fuso) === diaLocal(agoraMs, fuso);
   return {
     ...base(p), etapa: 'aguardando', status, tom, magalu14h, etiqueta,
-    alerta: tom === 'vermelho' || Boolean(problema) || ALERTAS.has(sit) || Boolean(p.chegou_atrasado),
+    alerta: tom === 'vermelho' || beParado || Boolean(problema) || ALERTAS.has(sit) || Boolean(p.chegou_atrasado),
     desde: { tipo: 'faturado', em: p.faturado },
   };
 }

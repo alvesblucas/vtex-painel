@@ -3,6 +3,7 @@
 // páginas ficam no navegador.
 import { esc, int, pill, quando } from '../ui.js';
 import { bloco } from './comum.js';
+import { lerHash, montarHash } from '../estado.js';
 import { textoEtiqueta, rotuloAtualizado } from './pedidos.js';
 
 export const CABECALHO = ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Desde', 'Prazo de envio'];
@@ -127,7 +128,10 @@ export function montar(el, ctx, fuso) {
       <div class="exp-paginas" data-e="paginas"></div>
     </section>`;
   const e = (k) => el.querySelector(`[data-e="${k}"]`);
-  const filtros = { etapa: 'pendentes', marketplace: '', busca: '', soAlerta: false };
+  // Etapa, marketplace, alerta e Modo TV vêm da URL e voltam para ela (a TV reabre no mesmo filtro).
+  const lido = lerHash(window.location.hash);
+  const filtros = { etapa: lido.etapa ?? 'pendentes', marketplace: lido.mkt ?? '', busca: '', soAlerta: Boolean(lido.alerta) };
+  e('alerta').checked = filtros.soAlerta;
   let dados = null;
   let pagina = 1;
   let tv = false;
@@ -152,7 +156,12 @@ export function montar(el, ctx, fuso) {
       : '';
     e('tv-filtro').textContent = tv ? `· ${ROTULO_ETAPA[filtros.etapa] ?? ''}${filtros.marketplace ? ` · ${filtros.marketplace}` : ''}${filtros.soAlerta ? ' · só com alerta' : ''}` : '';
   };
-  const mudar = (fn) => { fn(); pagina = 1; pintar(); };
+  const gravarUrl = () => {
+    const h = montarHash('pedidos', lerHash(window.location.hash).filtros, 'expedicao',
+      { etapa: filtros.etapa, mkt: filtros.marketplace, alerta: filtros.soAlerta, tv });
+    if (h !== window.location.hash) window.history.replaceState(null, '', h);
+  };
+  const mudar = (fn) => { fn(); pagina = 1; gravarUrl(); pintar(); };
   e('quadros').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-etapa]');
     if (b) mudar(() => { filtros.etapa = b.dataset.etapa; });
@@ -172,17 +181,13 @@ export function montar(el, ctx, fuso) {
   });
 
   // ---------- Modo TV ----------
-  const comTv = (ligado) => {
-    const h = window.location.hash.replace(/[?&]tv=1\b/, '').replace(/\?$/, '');
-    window.history.replaceState(null, '', ligado ? `${h}${h.includes('?') ? '&' : '?'}tv=1` : h);
-  };
   const aoTecla = (ev) => { if (ev.key === 'Escape') sairTv(); };
   const aoTelaCheia = () => { if (!document.fullscreenElement && tv) sairTv(); };
   function entrarTv({ telaCheia }) {
     tv = true;
     document.body.classList.add('exp-tv');
     e('tv').textContent = 'Sair do modo TV';
-    comTv(true);
+    gravarUrl();
     if (telaCheia) document.documentElement.requestFullscreen?.().catch(() => {});
     document.addEventListener('keydown', aoTecla);
     document.addEventListener('fullscreenchange', aoTelaCheia);
@@ -204,7 +209,7 @@ export function montar(el, ctx, fuso) {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     if (ctx.vivo()) {
       e('tv').textContent = 'Modo TV';
-      comTv(false);
+      gravarUrl();
       pagina = 1;
       pintar();
     }

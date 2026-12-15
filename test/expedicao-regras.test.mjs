@@ -164,3 +164,15 @@ test('contarEtapas: pendentes = a_faturar + aguardando; alertas contados', () =>
   ];
   assert.deepEqual(contarEtapas(linhas), { pendentes: 3, a_faturar: 2, aguardando: 1, despachado: 1, alertas: 1 });
 });
+
+test('Bisturi Express aguardando saída não some depois de uma noite sem baixa', () => {
+  const be = { marketplace: 'Venâncio', fonte: 'bisturi_express', ras_situacao: 'transito', ras_estado: 'aguardando_saida', nf_emissao: '2026-12-14T18:00:00Z' };
+  const uma = fat({ ...be, noites_sem_baixa: 1 });
+  assert.equal(uma?.etapa, 'aguardando');
+  assert.equal(uma.status, 'Aguardando saída');
+  assert.equal(uma.alerta, true);
+  const duas = fat({ ...be, noites_sem_baixa: 2, nf_emissao: '2026-12-13T18:00:00Z' });
+  assert.equal(duas?.status, 'Aguardando saída');
+  assert.equal(duas.alerta, true);
+  assert.equal(fat({ ...be, noites_sem_baixa: 0 }).alerta, false);
+});
