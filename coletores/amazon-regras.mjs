@@ -35,7 +35,8 @@ const POR_DETALHE = {
   RETURNED_TO_SELLER: 'problema', LOST: 'problema', DAMAGED: 'problema',
 };
 const POR_STATUS = { PENDING: 'aguardando', IN_TRANSIT: 'transito', SHIPPED: 'transito', DELIVERED: 'entregue', CANCELLED: 'cancelado', UNDELIVERABLE: 'problema' };
-const ACABOU_DE_COLETAR = new Set(['PICKED_UP', 'DROPPED_OFF']);
+// SHIPPED sem detalhe: pedido sem DBA (transportadora da loja); a hora é a da confirmação do envio na Amazon.
+const ACABOU_DE_COLETAR = new Set(['PICKED_UP', 'DROPPED_OFF', 'SHIPPED']);
 const HISTORICO_MAX = 20;
 
 export function situacaoDoPacote(pacote) {

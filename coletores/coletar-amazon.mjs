@@ -24,7 +24,8 @@ const RECONFERIR_AGUARDANDO_MS = H;
 const RECONFERIR_TRANSITO_MS = DIA_MS;
 const FINALIZADO_DIAS = 30; // mesmas regras de limpeza da Intelipost e da Raia
 const ABERTO_MAX_DIAS = 60;
-const ID = /^MZN-(.+)_DBA$/;
+// DBA (etiqueta Amazon) e envio próprio pela transportadora da loja (ex.: Total Express), que não leva o sufixo.
+const ID = /^MZN-(.+?)(?:_DBA)?$/;
 
 const iso = (ms) => new Date(ms).toISOString();
 const diaLocal = (ms, fuso) => iso(ms + fuso * H).slice(0, 10);

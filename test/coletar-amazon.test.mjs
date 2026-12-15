@@ -235,3 +235,13 @@ test('reconsulta problema parado há 24 h', async () => {
   await rodar(deps);
   assert.deepEqual(pedidosConferidos(amazon), [id(6)]);
 });
+
+test('liga também o pedido da Amazon sem _DBA (envio pela Total Express)', async () => {
+  const db = await criarD1Falso();
+  db.exec(`INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado)
+    VALUES ('MZN-${id(1)}', 'Amazon', '2026-12-09', '2026-12-09T10:00:00.000Z', '2026-12-09T10:00:00.000Z',
+    '2026-12-11T02:59:59.000Z', 'marketplace', '2026-12-10T10:51:15.636Z')`);
+  const { deps } = await montar({ db, lote: [ped(1)] });
+  await rodar(deps);
+  assert.deepEqual((await linhas(db)).map((x) => x.pedido_id), [`MZN-${id(1)}`]);
+});

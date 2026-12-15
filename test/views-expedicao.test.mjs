@@ -122,3 +122,14 @@ test('modoTvDaUrl', () => {
   assert.equal(modoTvDaUrl('#pedidos/expedicao?tv=0'), false);
   assert.equal(modoTvDaUrl(''), false);
 });
+
+test('cancelado aparece em Pendentes e em Aguardando coleta, esmaecido', () => {
+  const c = linha({ pedido_id: 'C', etapa: 'cancelado', status: 'Cancelado', tom: 'neutro' });
+  const ls = [linha({ pedido_id: 'A', etapa: 'aguardando' }), c, linha({ pedido_id: 'D', etapa: 'despachado' })];
+  assert.deepEqual(filtrar(ls, { etapa: 'pendentes' }).map((l) => l.pedido_id), ['A', 'C']);
+  assert.deepEqual(filtrar(ls, { etapa: 'aguardando' }).map((l) => l.pedido_id), ['A', 'C']);
+  assert.deepEqual(filtrar(ls, { etapa: 'aguardando', soAlerta: true }).map((l) => l.pedido_id), []);
+  const html = htmlTabela([c], Date.now(), -3, '');
+  assert.match(html, /<tr class="exp-cancelado">/);
+  assert.match(html, /exp-st-cancelado">Cancelado</);
+});
