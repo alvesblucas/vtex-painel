@@ -30,6 +30,11 @@ const VISTOS_DIAS = 25;
 const NOITES_DIAS = 40;
 const FONTE = 'bisturi_express';
 const API_INTERVALO_MS = 60 * 60_000;
+// Já saiu: a API só confirma a entrega (que também vem no lote da noite), então espera mais e não toma a vez dos que
+// ainda estão no estoque.
+const API_INTERVALO_SAIU_MS = 3 * 60 * 60_000;
+// Ordem da fila: no estoque ou nunca consultado, depois em entrega, por último já saiu.
+const prioridadeApi = (l) => (l.estado === 'saiu' ? 2 : l.estado === 'aguardando_saida' || !l.api_consultado ? 0 : 1);
 const API_ENTREGUE_RELER_DIAS = 3; // entregue pela API ainda sem a baixa da VTEX: relido para ver o lote
 const CAMPOS = [...COLUNAS, 'noites_sem_baixa', 'na_agencia_em', 'api_consultado'];
 const ordenada = (l) => Object.fromEntries(CAMPOS.map((c) => [c, l[c] ?? null]));
@@ -160,8 +165,8 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
       const desde = diaLocal(agoraMs - (JANELA_ALERTA_DIAS - 1) * DIA_MS, fuso);
       const fila = [...todas.values()]
         .filter((l) => !l.finalizado && codigoDoLink(l.link) && (diaDeReferencia(l, fuso) ?? '') >= desde
-          && !(Date.parse(l.api_consultado ?? '') > agoraMs - API_INTERVALO_MS))
-        .sort((a, b) => (a.estado === 'saiu') - (b.estado === 'saiu') || String(a.api_consultado ?? '').localeCompare(String(b.api_consultado ?? '')))
+          && !(Date.parse(l.api_consultado ?? '') > agoraMs - (l.estado === 'saiu' ? API_INTERVALO_SAIU_MS : API_INTERVALO_MS)))
+        .sort((a, b) => prioridadeApi(a) - prioridadeApi(b) || String(a.api_consultado ?? '').localeCompare(String(b.api_consultado ?? '')))
         .slice(0, conf.api.porRodada ?? 30);
       for (const l of fila) {
         if (restante() <= 0) break;

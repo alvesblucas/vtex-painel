@@ -280,3 +280,35 @@ test('pedido que sempre falha na OMS não trava a noite dos outros', async () =>
   assert.equal((await linha(db, 'p7')).noites_sem_baixa, 1);
   assert.equal((await linha(db, 'p2')).noites_sem_baixa, 0);
 });
+
+test('API: aguardando saída e nunca consultados na frente; já saiu só a cada 3 h', async () => {
+  const api = apiFalsa({});
+  const conf = { ...cfgApi, rastreio: { semIntelipost: [], bisturiExpress: { api: { base: 'https://a.b', porRodada: 3 } } } };
+  const { deps } = await montar({ ...semReleitura, conf, bisturiApi: api,
+    linhas: [
+      // em entrega consultado há 5 h (mais antigo de todos), mas atrás dos parados no estoque e dos nunca consultados
+      { pedido_id: 'p1', link: link(1), api_consultado: '2026-12-10T07:00:00.000Z' },
+      { pedido_id: 'p2', link: link(2), situacao: 'saiu', estado: 'saiu', api_consultado: '2026-12-10T10:00:00.000Z' }, // saiu há 2 h: espera
+      { pedido_id: 'p3', link: link(3), estado: 'aguardando_saida', api_consultado: '2026-12-10T10:30:00.000Z' },
+      { pedido_id: 'p4', link: link(4) }, // nunca consultado
+      { pedido_id: 'p5', link: link(5), estado: 'aguardando_saida', api_consultado: '2026-12-10T09:00:00.000Z' },
+    ] });
+  await rodar(deps, DIA);
+  assert.deepEqual(api.chamadas, ['4', '5', '3']);
+});
+
+test('API: já saiu volta à fila depois de 3 h', async () => {
+  const api = apiFalsa({});
+  const { deps } = await montar({ ...semReleitura, conf: cfgApi, bisturiApi: api,
+    linhas: [{ pedido_id: 'p2', link: link(2), situacao: 'saiu', estado: 'saiu', api_consultado: '2026-12-10T08:30:00.000Z' }] });
+  await rodar(deps, DIA);
+  assert.deepEqual(api.chamadas, ['2']);
+});
+
+test('API: já saiu consultado há 2 h não repete, mesmo com vaga', async () => {
+  const api = apiFalsa({});
+  const { deps } = await montar({ ...semReleitura, conf: cfgApi, bisturiApi: api,
+    linhas: [{ pedido_id: 'p2', link: link(2), situacao: 'saiu', estado: 'saiu', api_consultado: '2026-12-10T10:00:00.000Z' }] });
+  await rodar(deps, DIA);
+  assert.deepEqual(api.chamadas, []);
+});
