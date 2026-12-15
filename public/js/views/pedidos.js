@@ -4,6 +4,7 @@
 import { esc, int, num1, pill, quando } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, htmlSubAbas, pintarFileira, semDados } from './comum.js';
 import { gavetaLeitura } from './modal.js';
+import { montar as montarExpedicao } from './expedicao.js';
 
 export const ROTULO_SITUACAO = {
   atrasado: 'Atrasado', hoje: 'Vence hoje', amanha: 'Vence amanhã', no_prazo: 'No prazo', sem_regra: 'Sem regra',
@@ -174,6 +175,7 @@ export function itensSubPedidos(contagemSite, contagemDespacho, contagemRastreio
   return [
     { id: 'site', rotulo: 'Site', n: nSite, alerta: nSite > 0 },
     { id: 'marketplaces', rotulo: 'Marketplaces', n: nMkt, alerta: nMkt > 0 },
+    { id: 'expedicao', rotulo: 'Expedição' },
     { id: 'rastreio', rotulo: 'Rastreio', n: nRas, alerta: nRas > 0 },
     { id: 'historico', rotulo: 'Histórico dos marketplaces' },
   ];
@@ -215,6 +217,7 @@ const PAINEIS = {
           <span class="sub" data-b="ras-atualizado"></span></div></div>
       <div data-b="ras-lista"></div>
     </section>`,
+  expedicao: '<div data-b="expedicao"></div>',
   historico: `
     <section class="card secao" aria-labelledby="t-hist">
       <div class="card-head"><h2 id="t-hist">Histórico por marketplace</h2></div>
@@ -389,6 +392,7 @@ export async function render(el, ctx) {
       aoFalhar: () => pintarFileira(b('ras-cartoes'), itensCartoesRastreio({}, false), 'c6'),
     }));
   }
+  if (sub === 'expedicao') tarefas.push(montarExpedicao(b('expedicao'), ctx, fuso));
   if (sub === 'historico') {
     tarefas.push(bloco(b('historico'), ctx, {
       carregar: () => ctx.api('/api/pedidos/despacho/historico', ctx.filtros),
