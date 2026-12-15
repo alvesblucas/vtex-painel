@@ -325,7 +325,7 @@ test('faturado grava nf e transportadora no histórico', async () => {
   assert.equal(h.transportadora, 'ECTBR');
 });
 
-// Histórico antigo (já gravado) sem NF: a rodada abre até 100 dos últimos 7 dias, mais recentes primeiro.
+// Histórico antigo (já gravado) sem NF: a rodada abre até 100 dos últimos 15 dias (os que não saíram primeiro).
 async function historicoSemNf(db, n, { diasAtras = 1, prefixo = "H" } = {}) {
   const ids = [];
   for (let i = 0; i < n; i++) {
@@ -346,7 +346,7 @@ test('completa nf de até 100 faturados antigos sem nf', async () => {
   const vtex = vtexFalso();
   const { db, deps } = await montar(vtex);
   const ids = await historicoSemNf(db, 102);
-  const velhos = await historicoSemNf(db, 1, { diasAtras: 9, prefixo: "V" }); // fora dos 7 dias
+  const velhos = await historicoSemNf(db, 1, { diasAtras: 17, prefixo: "V" }); // fora dos 15 dias
   const detalhes = [...ids, ...velhos].map((id) => comNota(id, `N${id}`));
   const getOriginal = vtex.get;
   vtex.get = async (c) => {
@@ -379,4 +379,26 @@ test('erro ao abrir um antigo só pula esse pedido', async () => {
   const linhas = await todas(db, 'despacho_historico');
   assert.deepEqual(linhas.map((l) => l.nf), [`N${ids[0]}`, null, `N${ids[2]}`]);
   assert.ok(logs.some((m) => m.startsWith('Despacho:') && m.includes('2 NF completadas')));
+});
+
+test('completar NF: volta 15 dias e põe primeiro quem ainda não saiu', async () => {
+  const vtex = vtexFalso();
+  const { db, deps } = await montar(vtex);
+  const saiu = await historicoSemNf(db, 101, { diasAtras: 1, prefixo: 'S' });
+  for (const id of saiu) {
+    await db.prepare("INSERT INTO rastreio (pedido_id, situacao, atualizado, coletado_em, fonte) VALUES (?, 'transito', ?, ?, 'intelipost')")
+      .bind(id, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z').run();
+  }
+  const [parado] = await historicoSemNf(db, 1, { diasAtras: 12, prefixo: 'P' }); // ainda na tela, 12 dias atrás
+  const detalhes = [...saiu, parado].map((id) => comNota(id, `N${id}`));
+  const getOriginal = vtex.get;
+  vtex.get = async (c) => {
+    const id = new URL(c, 'http://falso').pathname.split('/').pop();
+    const d = detalhes.find((p) => p.orderId === id);
+    return d ? structuredClone(d) : getOriginal(c);
+  };
+  await rodar(deps);
+  const linhas = await todas(db, 'despacho_historico');
+  assert.equal(linhas.find((l) => l.pedido_id === parado).nf, `N${parado}`);
+  assert.equal(linhas.filter((l) => l.nf).length, 100);
 });

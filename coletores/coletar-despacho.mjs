@@ -19,7 +19,8 @@ const PARALELO = 5;
 const PAGINAS = 30;
 // NF de faturados já gravados sem ela (antes da migração 0015 ou detalhe indisponível): até tantos por rodada.
 const COMPLETAR_NF_MAX = 100;
-const COMPLETAR_NF_DIAS = 7;
+// Mesma janela da tela da Expedição (JANELA_DIAS em functions/api/pedidos/expedicao.js).
+const COMPLETAR_NF_DIAS = 15;
 
 export const STATUS_ABERTOS = [
   'order-created', 'order-accepted', 'on-order-completed', 'payment-pending',
@@ -171,9 +172,13 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
       throw new Error(`${stats.falhas} de ${stats.tentativas} detalhes de pedido falharam`);
     }
 
-    // Completa NF/transportadora do histórico recente sem elas. Falhas contadas à parte: não derrubam a coleta.
+    // Completa NF/transportadora do histórico recente sem elas. Primeiro os que ainda não saíram (estão na tela da
+    // Expedição), depois os mais recentes. Falhas contadas à parte: não derrubam a coleta.
     const noHistorico = new Set(historico.map((h) => h.pedido_id));
-    const semNf = (await d1.consulta('SELECT pedido_id FROM despacho_historico WHERE nf IS NULL AND dia >= ? ORDER BY faturado DESC LIMIT ?',
+    const semNf = (await d1.consulta(`SELECT h.pedido_id FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
+      WHERE h.nf IS NULL AND h.dia >= ?
+      ORDER BY (r.coletado_em IS NULL AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado')) DESC,
+        h.faturado DESC LIMIT ?`,
       [diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), COMPLETAR_NF_MAX]))
       .map((r) => r.pedido_id).filter((id) => !noHistorico.has(id));
     const completados = semNf.length
