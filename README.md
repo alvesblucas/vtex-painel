@@ -355,7 +355,7 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   navegador exige um clique).
 - **Dados:** `/api/pedidos/expedicao` (aba `pedidos`). A tela recarrega sozinha a cada 5 min.
 - **NF e transportadora:** o coletor de despacho grava os dois em `despacho_historico` (migração 0015). Cada rodada
-  também completa até 100 faturados dos últimos 7 dias ainda sem NF. Log: `…, N NF completadas`.
+  também completa até 100 faturados dos últimos 15 dias ainda sem NF, primeiro os que ainda não saíram (v0.20.2). Log: `…, N NF completadas`.
 
 ## Atualizando
 
