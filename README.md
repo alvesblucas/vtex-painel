@@ -307,7 +307,9 @@ despacho e o entregue no mesmo dia, antes do lote da VTEX. O servidor é frágil
 - no máximo `porRodada` (padrão 30) consultas por rodada, **uma por vez**, com `intervaloMs` (padrão 2000) entre elas
   e timeout de 10 s;
 - **na 1ª falha** (timeout, rede ou erro do servidor) a API para até a próxima rodada; a VTEX segue valendo;
-- cada pedido é consultado no máximo a cada 60 min (`api_consultado`), primeiro os que ainda não saíram;
+- fila (v0.20.4): primeiro os que ainda estão no estoque ("Aguardando saída") ou nunca foram consultados, depois os em
+  entrega, por último os que já saíram. Cada pedido é consultado no máximo a cada 60 min (`api_consultado`); os que já
+  saíram, a cada 3 h (a entrega também chega no lote da noite);
 - a resposta só vale se `orderWeb` for o próprio pedido; nome, código do cliente e valor nunca são gravados.
 
 O entregue pela API fica com a data (meio-dia local); quando a baixa do lote chega, vale a hora da VTEX. Status da API
