@@ -133,7 +133,7 @@ test('textoSelo: vazio no zero ou inválido, 99+ acima de 99', () => {
 });
 
 test('sub-abas: lerHash lê #aba/sub e cai na primeira quando falta ou é inválida', () => {
-  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
+  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).sub, 'pedido-feito');
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).aba, 'estoque');
   assert.equal(lerHash('#pedidos', HOJE).sub, 'site');
@@ -155,4 +155,34 @@ test('sub-abas: montarHash põe a sub só quando não é a primeira (ida e volta
   assert.equal(montarHash('vendas', f, 'voltaram'), '#vendas');
   const ida = lerHash('#estoque/voltaram', HOJE);
   assert.equal(montarHash(ida.aba, ida.filtros, ida.sub), '#estoque/voltaram');
+});
+
+test('sub-aba Expedição em Pedidos', () => {
+  const h = lerHash('#pedidos/expedicao', '2026-12-15');
+  assert.equal(h.aba, 'pedidos');
+  assert.equal(h.sub, 'expedicao');
+});
+
+test('Modo TV: tv=1 só na Expedição, lido e mantido no hash canônico', () => {
+  const h = lerHash('#pedidos/expedicao?tv=1', '2026-12-15');
+  assert.equal(h.tv, true);
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao', { tv: true }), '#pedidos/expedicao?tv=1');
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao'), '#pedidos/expedicao');
+  assert.equal('tv' in lerHash('#pedidos/expedicao', '2026-12-15'), false);
+  assert.equal('tv' in lerHash('#pedidos/marketplaces?tv=1', '2026-12-15'), false);
+  assert.equal(montarHash('pedidos', h.filtros, 'marketplaces', { tv: true }), '#pedidos/marketplaces');
+});
+
+test('Expedição: filtros (etapa, marketplace, alerta) no hash, só nessa sub-aba', () => {
+  const h = lerHash('#pedidos/expedicao?etapa=aguardando&mkt=Magalu&alerta=1&tv=1', '2026-12-15');
+  assert.equal(h.etapa, 'aguardando');
+  assert.equal(h.mkt, 'Magalu');
+  assert.equal(h.alerta, true);
+  assert.equal(h.tv, true);
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao', h), '#pedidos/expedicao?etapa=aguardando&mkt=Magalu&alerta=1&tv=1');
+  const padrao = lerHash('#pedidos/expedicao?etapa=xyz', '2026-12-15');
+  assert.equal('etapa' in padrao, false);
+  assert.equal(montarHash('pedidos', padrao.filtros, 'expedicao', { etapa: 'pendentes', mkt: '', alerta: false }), '#pedidos/expedicao');
+  assert.equal('mkt' in lerHash('#pedidos/marketplaces?mkt=Magalu', '2026-12-15'), false);
+  assert.equal(montarHash('pedidos', padrao.filtros, 'rastreio', { etapa: 'aguardando', mkt: 'X', alerta: true }), '#pedidos/rastreio');
 });

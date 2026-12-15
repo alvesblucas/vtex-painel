@@ -227,7 +227,7 @@ async function rotear() {
     window.location.replace(montarHash(lista[0], lido.filtros));
     return;
   }
-  const canonico = montarHash(lido.aba, lido.filtros, lido.sub);
+  const canonico = montarHash(lido.aba, lido.filtros, lido.sub, lido);
   if (canonico !== window.location.hash) window.history.replaceState(null, '', canonico);
 
   const primeira = !rota;

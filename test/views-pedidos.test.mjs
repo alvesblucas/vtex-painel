@@ -151,10 +151,11 @@ test('itensSubPedidos: Site = não conferidos, Marketplaces = atrasados + vencem
   assert.deepEqual(itens, [
     { id: 'site', rotulo: 'Site', n: 4, alerta: true },
     { id: 'marketplaces', rotulo: 'Marketplaces', n: 5, alerta: true },
+    { id: 'expedicao', rotulo: 'Expedição' },
     { id: 'rastreio', rotulo: 'Rastreio', n: 3, alerta: true },
     { id: 'historico', rotulo: 'Histórico dos marketplaces' },
   ]);
-  assert.equal(itensSubPedidos(null, null, null)[2].n, undefined);
+  assert.equal(itensSubPedidos(null, null, null)[3].n, undefined);
   const vazio = itensSubPedidos(null, null);
   assert.equal(vazio[0].n, undefined);
   assert.equal(vazio[1].n, undefined);

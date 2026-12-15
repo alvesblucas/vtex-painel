@@ -312,3 +312,71 @@ test('devolução: falha na conferência só avisa; o despacho grava e registra 
   assert.equal((await db.prepare("SELECT ok FROM coletas WHERE fonte='despacho'").first()).ok, 1);
   assert.ok(logs.some((m) => /^Aviso: devoluções puladas \(D1 fora do ar\)/.test(m)), logs.join('\n'));
 });
+
+test('faturado grava nf e transportadora no histórico', async () => {
+  const f = pedido('F-NF', 'AAA', '2026-12-07T12:00:00.000Z', {
+    status: 'invoiced', invoicedDate: '2026-12-07T14:00:00.000Z',
+    packageAttachment: { packages: [{ invoiceNumber: '404968', courier: 'ECTBR' }] },
+  });
+  const { db, deps } = await montar(vtexFalso({ faturados: [f] }));
+  await rodar(deps);
+  const [h] = await todas(db, 'despacho_historico');
+  assert.equal(h.nf, '404968');
+  assert.equal(h.transportadora, 'ECTBR');
+});
+
+// Histórico antigo (já gravado) sem NF: a rodada abre até 100 dos últimos 7 dias, mais recentes primeiro.
+async function historicoSemNf(db, n, { diasAtras = 1, prefixo = "H" } = {}) {
+  const ids = [];
+  for (let i = 0; i < n; i++) {
+    const id = `${prefixo}-${String(i).padStart(3, "0")}`;
+    const fat = new Date(AGORA - diasAtras * 86_400_000 - i * 60_000).toISOString();
+    await db.prepare('INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado, folga_min) VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(id, 'AAA', fat.slice(0, 10), fat, fat, null, 'regra', fat, null).run();
+    ids.push(id);
+  }
+  return ids;
+}
+const comNota = (id, nf) => pedido(id, 'AAA', '2026-12-01T12:00:00.000Z', {
+  status: 'invoiced', invoicedDate: '2026-12-01T14:00:00.000Z',
+  packageAttachment: { packages: [{ invoiceNumber: nf, courier: 'Transp' }] },
+});
+
+test('completa nf de até 100 faturados antigos sem nf', async () => {
+  const vtex = vtexFalso();
+  const { db, deps } = await montar(vtex);
+  const ids = await historicoSemNf(db, 102);
+  const velhos = await historicoSemNf(db, 1, { diasAtras: 9, prefixo: "V" }); // fora dos 7 dias
+  const detalhes = [...ids, ...velhos].map((id) => comNota(id, `N${id}`));
+  const getOriginal = vtex.get;
+  vtex.get = async (c) => {
+    const id = new URL(c, 'http://falso').pathname.split('/').pop();
+    const d = detalhes.find((p) => p.orderId === id);
+    return d ? structuredClone(d) : getOriginal(c);
+  };
+  await rodar(deps);
+  const linhas = await todas(db, 'despacho_historico');
+  const comNf = linhas.filter((l) => l.nf);
+  assert.equal(comNf.length, 100);
+  assert.deepEqual(comNf.map((l) => l.pedido_id).sort(), ids.slice(0, 100).sort());
+  assert.equal(linhas.find((l) => l.pedido_id === ids[0]).nf, `N${ids[0]}`);
+  assert.equal(linhas.find((l) => l.pedido_id === ids[0]).transportadora, 'Transp');
+  assert.equal(linhas.find((l) => l.pedido_id === velhos[0]).nf, null);
+});
+
+test('erro ao abrir um antigo só pula esse pedido', async () => {
+  const vtex = vtexFalso();
+  const { db, deps, logs } = await montar(vtex);
+  const ids = await historicoSemNf(db, 3);
+  const getOriginal = vtex.get;
+  vtex.get = async (c) => {
+    const id = new URL(c, 'http://falso').pathname.split('/').pop();
+    if (id === ids[1]) throw new Error('GET -> 500');
+    if (ids.includes(id)) return structuredClone(comNota(id, `N${id}`));
+    return getOriginal(c);
+  };
+  await rodar(deps);
+  const linhas = await todas(db, 'despacho_historico');
+  assert.deepEqual(linhas.map((l) => l.nf), [`N${ids[0]}`, null, `N${ids[2]}`]);
+  assert.ok(logs.some((m) => m.startsWith('Despacho:') && m.includes('2 NF completadas')));
+});

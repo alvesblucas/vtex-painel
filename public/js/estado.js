@@ -27,7 +27,7 @@ export const CMPS = { anterior: 'Período anterior', ano: 'Ano anterior', nenhum
 export const CMP_PADRAO = 'anterior';
 
 // Sub-abas por aba; a primeira é a padrão (não aparece no hash).
-export const SUBS = { pedidos: ['site', 'marketplaces', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
+export const SUBS = { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
 
 // Mesma ordem de functions/_lib/filtros.js (o teste confere).
 export const LISTAS = ['origem', 'categoria', 'marca', 'pagamento', 'uf', 'cidade', 'entrega'];
@@ -95,10 +95,25 @@ export function lerHash(hash, hoje = hojeLocal()) {
   for (const l of LISTAS) filtros[l] = unicos(params.getAll(l));
   const subs = SUBS[aba];
   if (!subs) return { aba, filtros };
-  return { aba, sub: subs.includes(subLida) ? subLida : subs[0], filtros };
+  const sub = subs.includes(subLida) ? subLida : subs[0];
+  return { aba, sub, filtros, ...(ehExpedicao(aba, sub) ? lerExpedicao(params) : {}) };
 }
 
-export function montarHash(aba, filtros, sub) {
+// Pedidos › Expedição guarda na URL a etapa, o marketplace, "só com alerta" e o Modo TV (`tv=1`), para a TV
+// reabrir no mesmo filtro. Só valores diferentes do padrão entram.
+const ehExpedicao = (aba, sub) => aba === 'pedidos' && sub === 'expedicao';
+const ETAPAS_EXP = ['a_faturar', 'aguardando', 'despachado'];
+function lerExpedicao(params) {
+  const r = {};
+  if (ETAPAS_EXP.includes(params.get('etapa'))) r.etapa = params.get('etapa');
+  const mkt = (params.get('mkt') ?? '').trim();
+  if (mkt) r.mkt = mkt;
+  if (params.get('alerta') === '1') r.alerta = true;
+  if (params.get('tv') === '1') r.tv = true;
+  return r;
+}
+
+export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = '', alerta = false } = {}) {
   const params = new URLSearchParams();
   if (filtros.periodo === PERSONALIZADO) {
     params.append('de', filtros.de);
@@ -108,6 +123,12 @@ export function montarHash(aba, filtros, sub) {
   }
   if (filtros.cmp && filtros.cmp !== CMP_PADRAO) params.append('cmp', filtros.cmp);
   for (const l of LISTAS) for (const v of filtros[l] ?? []) params.append(l, v);
+  if (ehExpedicao(aba, sub)) {
+    if (ETAPAS_EXP.includes(etapa)) params.append('etapa', etapa);
+    if (mkt) params.append('mkt', mkt);
+    if (alerta) params.append('alerta', '1');
+    if (tv) params.append('tv', '1');
+  }
   const q = params.toString();
   const subs = SUBS[aba];
   const caminho = subs && sub && subs.includes(sub) && sub !== subs[0] ? `${aba}/${sub}` : aba;

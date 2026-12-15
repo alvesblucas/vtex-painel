@@ -307,6 +307,23 @@ export async function despachoFaturadosRecentes(db, desdeDia) {
   return results;
 }
 
+// Tela da Expedição: faturados desde `desdeDia` com o rastreio (NF/transportadora do histórico, senão do rastreio).
+export async function expedicaoFaturados(db, desdeDia) {
+  const { results } = await db
+    .prepare(
+      `SELECT h.pedido_id, h.marketplace, h.compra, h.prazo, h.prazo_fonte, h.faturado,
+              COALESCE(h.nf, r.nf) AS nf, COALESCE(h.transportadora, r.transportadora) AS transportadora,
+              r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em,
+              r.estado AS ras_estado, r.noites_sem_baixa, r.previsao, r.nf_emissao, d.tipo AS devolucao
+       FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
+       LEFT JOIN devolucoes d ON d.pedido_id = h.pedido_id
+       WHERE h.dia >= ?`,
+    )
+    .bind(desdeDia)
+    .all();
+  return results;
+}
+
 const um = (n) => Math.round(n * 10) / 10;
 
 // Histórico do período (por dia de faturamento) agregado por marketplace.

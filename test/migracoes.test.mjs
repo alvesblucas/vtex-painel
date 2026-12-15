@@ -133,3 +133,10 @@ test('0014: devolucoes', async () => {
   const cols = (await db.prepare('PRAGMA table_info(devolucoes)').all()).results.map((c) => c.name);
   assert.deepEqual(cols, ['pedido_id', 'tipo', 'valor_saida', 'valor_entrada', 'detectado', 'conferido']);
 });
+
+test('0015: despacho_historico ganha nf e transportadora', async () => {
+  const db = await criarD1Falso();
+  const cols = (await db.prepare('PRAGMA table_info(despacho_historico)').all()).results.map((c) => c.name);
+  assert.ok(cols.includes('nf'));
+  assert.ok(cols.includes('transportadora'));
+});
