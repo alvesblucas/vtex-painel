@@ -329,6 +329,26 @@ número dessa nota é livre ("Solicitado cancelamento", "CLI… - CANCELOU") e n
 - **Devolução parcial:** o pedido segue normal, porque o resto ainda sai, e ganha a marca "devolução parcial".
 - Log: `Devoluções: N conferidos, X totais, Y parciais`.
 
+### Expedição — tela do estoque e Modo TV (v0.20.0)
+
+Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depende do estoque, para uma TV ou um PC.
+
+- **Quadros:** Pendentes (a faturar + aguardando coleta), A faturar, Aguardando coleta e Despachados hoje. Clicar
+  num quadro filtra a lista.
+- **Filtros:** chips de marketplace, busca por número do pedido ou da NF e "Só com alerta".
+- **Colunas:** Pedido, NF, Canal, Transp., Status, Etiqueta (Amazon), Desde e Prazo de envio. Só o prazo tem cor:
+  vermelho vencido, amarelo vence hoje.
+- **Regras:** as mesmas da aba Marketplaces (prazo, coleta, agência da Magalu, etiqueta da Amazon, Bisturi Express).
+  A diferença é que o faturado que ainda não saiu **não some** depois do dia do prazo: fica em vermelho por até
+  15 dias. "Despachados hoje" conta o que saiu hoje (data da coleta ou da entrega na agência), qualquer que seja o
+  prazo.
+- **Modo TV:** botão na sub-aba ou o endereço `#pedidos/expedicao?tv=1`. Esconde menu e filtros, aumenta a letra
+  e passa 15 pedidos por página a cada 15 s. Sai com Esc ou com o botão. A tela cheia só abre pelo botão (o
+  navegador exige um clique).
+- **Dados:** `/api/pedidos/expedicao` (aba `pedidos`). A tela recarrega sozinha a cada 5 min.
+- **NF e transportadora:** o coletor de despacho grava os dois em `despacho_historico` (migração 0015). Cada rodada
+  também completa até 100 faturados dos últimos 7 dias ainda sem NF. Log: `…, N NF completadas`.
+
 ## Atualizando
 
 Aplique as migrações novas **antes** de rodar o coletor da versão nova (o coletor grava colunas que elas criam):
