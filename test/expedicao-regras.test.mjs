@@ -43,7 +43,7 @@ test('aberto vencido é vermelho e alerta; chegou atrasado também é alerta', (
 });
 
 test('aberto da Amazon leva a etiqueta pela regra da véspera às 16h', () => {
-  const l = linhaDoAberto(aberto({ pedido_id: 'MZN-1', marketplace: 'Amazon', prazo: AMANHA_FIM }), AGORA, FUSO);
+  const l = linhaDoAberto(aberto({ pedido_id: 'MZN-1_DBA', marketplace: 'Amazon', prazo: AMANHA_FIM }), AGORA, FUSO);
   assert.equal(l.etiqueta.libera, '2026-12-15T19:00:00.000Z');
   assert.equal(l.etiqueta.liberada, false);
   assert.equal(linhaDoAberto(aberto(), AGORA, FUSO).etiqueta, null);
@@ -103,7 +103,7 @@ test('Magalu: levar à agência; na agência hoje = despachado pelo na_agencia_e
 });
 
 test('Amazon: Levar à postagem; sem etiqueta e cancelada são alerta', () => {
-  const a = { pedido_id: 'MZN-2', marketplace: 'Amazon', fonte: 'amazon', prazo: AMANHA_FIM };
+  const a = { pedido_id: 'MZN-2_DBA', marketplace: 'Amazon', fonte: 'amazon', prazo: AMANHA_FIM };
   const postagem = fat({ ...a, ras_estado: 'PENDING_DROP_OFF' });
   assert.equal(postagem.status, 'Levar à postagem');
   assert.equal(postagem.etapa, 'aguardando');
@@ -175,4 +175,28 @@ test('Bisturi Express aguardando saída não some depois de uma noite sem baixa'
   assert.equal(duas?.status, 'Aguardando saída');
   assert.equal(duas.alerta, true);
   assert.equal(fat({ ...be, noites_sem_baixa: 0 }).alerta, false);
+});
+
+test('Amazon cancelada: fica na tela como "Cancelado", sem alerta e fora das contagens', () => {
+  const l = fat({ pedido_id: 'MZN-701-1_DBA', marketplace: 'Amazon', fonte: 'amazon', ras_situacao: 'cancelado', ras_estado: 'CANCELLED', prazo: ONTEM_FIM });
+  assert.equal(l.etapa, 'cancelado');
+  assert.equal(l.status, 'Cancelado');
+  assert.equal(l.tom, 'neutro');
+  assert.equal(l.alerta, false);
+  assert.equal(l.etiqueta, null);
+  const pend = fat({ pedido_id: 'F-2', prazo: ONTEM_FIM });
+  assert.deepEqual(contarEtapas([l, pend]), { pendentes: 1, a_faturar: 0, aguardando: 1, despachado: 0, alertas: 1 });
+  // depois dos pendentes, antes dos despachados
+  const desp = fat({ pedido_id: 'F-3', coletado_em: '2026-12-15T13:00:00Z' });
+  assert.deepEqual(ordenar([desp, l, pend]).map((x) => x.pedido_id), ['F-2', 'MZN-701-1_DBA', 'F-3']);
+  // cancelado de outra fonte (Intelipost) segue aguardando coleta
+  assert.equal(fat({ fonte: 'intelipost', ras_situacao: 'cancelado' }).etapa, 'aguardando');
+});
+
+test('Amazon sem _DBA (Total Express) não tem etiqueta da Amazon', () => {
+  const a = { pedido_id: 'MZN-701-0052837-1344225', marketplace: 'Amazon', fonte: 'amazon', prazo: AMANHA_FIM };
+  assert.equal(linhaDoAberto(aberto(a), AGORA, FUSO).etiqueta, null);
+  assert.equal(fat(a).etiqueta, null);
+  assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).etiqueta, null);
+  assert.equal(fat({ ...a, ras_estado: 'SEM_PACOTE' }).alerta, false);
 });

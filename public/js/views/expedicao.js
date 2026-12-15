@@ -18,7 +18,9 @@ const data = (iso, fuso) => quando(iso, fuso).slice(0, 5);
 export function filtrar(linhas, { etapa = '', marketplace = '', busca = '', soAlerta = false } = {}) {
   const q = busca.trim().toLowerCase();
   return linhas.filter((l) => {
-    if (etapa === 'pendentes' ? l.etapa === 'despachado' : etapa && l.etapa !== etapa) return false;
+    // Cancelado (Amazon) aparece junto dos que aguardam coleta, para o estoque não enviar.
+    const e = l.etapa === 'cancelado' ? 'aguardando' : l.etapa;
+    if (etapa === 'pendentes' ? e === 'despachado' : etapa && e !== etapa) return false;
     if (marketplace && l.marketplace !== marketplace) return false;
     if (soAlerta && !l.alerta) return false;
     if (q && !String(l.pedido_id).toLowerCase().includes(q) && !String(l.nf ?? '').split(',').some((n) => n.trim().includes(q))) return false;
@@ -59,7 +61,8 @@ const classeStatus = (l) => (l.status === 'Sem despacho' ? 'exp-st-alerta' : `ex
 
 function linhaHtml(l, agoraMs, fuso) {
   const parcial = l.devolucao === 'parcial' ? ` ${pill('aviso', 'devolução parcial')}` : '';
-  return `<tr${l.tom === 'vermelho' && l.etapa !== 'despachado' ? ' class="exp-vermelho"' : ''}>
+  const classe = l.etapa === 'cancelado' ? 'exp-cancelado' : l.tom === 'vermelho' && l.etapa !== 'despachado' ? 'exp-vermelho' : '';
+  return `<tr${classe ? ` class="${classe}"` : ''}>
     <td class="exp-pedido">${esc(l.pedido_id)}${parcial}</td>
     <td>${esc(l.nf ?? '—')}</td>
     <td>${esc(l.marketplace)}</td>

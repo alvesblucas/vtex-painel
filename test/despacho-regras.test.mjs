@@ -251,3 +251,10 @@ test('notaETransportadora: sem courier usa deliveryCompany; sem nada, nulos', ()
   assert.equal(notaETransportadora(p).transportadora, 'Transp Y');
   assert.deepEqual(notaETransportadora({}), { nf: null, transportadora: null });
 });
+
+test('coletaDoFaturado: Amazon cancelada vira "cancelado"; cancelado de outra fonte segue como antes', () => {
+  const agora = Date.parse('2026-12-09T15:00:00Z');
+  const passou = { prazo: '2026-12-08T02:59:59Z', faturado: '2026-12-07T13:00:00Z' };
+  assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'amazon', ras_situacao: 'cancelado' }, agora, -3), { situacao: 'cancelado', visivel: false });
+  assert.deepEqual(coletaDoFaturado({ ...passou, fonte: 'intelipost', ras_situacao: 'cancelado' }, agora, -3), { situacao: 'faturado', visivel: false });
+});

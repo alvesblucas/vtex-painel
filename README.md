@@ -200,8 +200,9 @@ Intelipost; a coleta `raia` aparece em `coletas`.
 `coletores/coletar-amazon.mjs --config <arquivo>` lê a SP-API da Amazon (Orders v2026-01-01) **só com GET**, com o
 aplicativo privado autorizado na conta da loja (`AMAZON_CLIENT_ID`, `AMAZON_CLIENT_SECRET` e
 `AMAZON_REFRESH_TOKEN`). A função "Inventário e rastreamento de pedidos" não dá acesso a dado pessoal, e o coletor
-nunca pede comprador nem destinatário. Cada pedido é ligado ao faturado do despacho por `MZN-<orderId>_DBA` e
-gravado na tabela `rastreio` com `fonte = 'amazon'`.
+nunca pede comprador nem destinatário. Cada pedido é ligado ao faturado do despacho por `MZN-<orderId>_DBA` (etiqueta
+Amazon) ou `MZN-<orderId>` (envio pela transportadora da loja, ex.: Total Express) e gravado na tabela `rastreio` com
+`fonte = 'amazon'`.
 
 Cada rodada:
 - faz a busca em lote dos pedidos atualizados desde a última coleta boa, com 2 h de margem e no máximo 3 dias para
@@ -211,7 +212,13 @@ Cada rodada:
   Se o lote falhar, a conferência roda mesmo assim.
 
 "Coletado" = o primeiro estado do pacote posterior à coleta. A hora é estimada: o `lastUpdatedTime` quando o pacote
-acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real.
+acabou de ser coletado, senão a hora da rodada. A Amazon não informa a hora real. No pedido sem DBA, "Enviado"
+(`SHIPPED`) conta como coletado na hora em que o envio foi confirmado na Amazon (não a retirada pela transportadora).
+
+**Pedido cancelado na Amazon** (o pedido inteiro, `fulfillmentStatus: CANCELLED`) depois de faturar (v0.20.1): na aba
+Marketplaces fica esmaecido como "Cancelado", fora das contagens; na Expedição fica no fim da lista como "Cancelado",
+sem alerta e fora dos quadros, para o estoque não enviar. "Cancelado" da Intelipost segue como antes (pode ser só o
+envio refeito).
 
 Ligue com `"rastreio": { "semIntelipost": ["MZN", ...], "amazon": {} }` (`marketplaceId` opcional, padrão
 `A2Q3Y263D00KWC`). Rode depois da Raia; a coleta `amazon` aparece em `coletas`.

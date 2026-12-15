@@ -47,6 +47,10 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
     };
   }
   let sit = coletaDoFaturado(p, agoraMs, fuso, opcoes).situacao; // ignora `visivel` de propósito
+  // Cancelado na Amazon: fica visível para o estoque não enviar, mas fora das contagens e dos alertas.
+  if (sit === 'cancelado') {
+    return { ...base(p), etapa: 'cancelado', status: 'Cancelado', tom: 'neutro', alerta: false, etiqueta: null, desde: { tipo: 'faturado', em: p.faturado } };
+  }
   // Bisturi Express ainda no estoque (sem DESPACHADO): as noites sem baixa contam também para quem não saiu; aqui
   // ele segue "Aguardando saída", com alerta quando já passou uma noite.
   let beParado = false;
@@ -68,7 +72,7 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
   if (sit === 'nao_entregue_agencia') tom = 'vermelho';
   else if (sit === 'levar_agencia_hoje' && tom === 'neutro') tom = 'amarelo';
 
-  const problema = String(p.pedido_id ?? '').startsWith('MZN-') ? ETIQUETA_PROBLEMA[p.ras_estado] : undefined;
+  const problema = /^MZN-.+_DBA$/.test(String(p.pedido_id ?? '')) ? ETIQUETA_PROBLEMA[p.ras_estado] : undefined;
   const etiqueta = problema ? { problema } : etiquetaDoPedido(p, agoraMs, fuso);
   const magalu14h = MAGALU.has(sit) && Boolean(p.prazo) && diaLocal(ms(p.prazo), fuso) === diaLocal(agoraMs, fuso);
   return {
@@ -79,19 +83,22 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
 }
 
 const PESO_TOM = { vermelho: 0, amarelo: 1, neutro: 2 };
+const PESO_ETAPA = { cancelado: 3, despachado: 4 };
 
-// Vermelhos, amarelos, demais (cada grupo por prazo, sem prazo primeiro); despachados por último, mais recente antes.
+// Vermelhos, amarelos, demais (cada grupo por prazo, sem prazo primeiro); cancelados; despachados por último, mais
+// recente antes.
 export function ordenar(linhas) {
-  const peso = (l) => (l.etapa === 'despachado' ? 3 : PESO_TOM[l.tom]);
+  const peso = (l) => PESO_ETAPA[l.etapa] ?? PESO_TOM[l.tom];
   const prazo = (l) => (l.prazo ? ms(l.prazo) : -Infinity);
   return [...linhas].sort((a, b) => peso(a) - peso(b)
-    || (peso(a) === 3 ? ms(b.desde.em) - ms(a.desde.em) : prazo(a) - prazo(b))
+    || (peso(a) === 4 ? ms(b.desde.em) - ms(a.desde.em) : prazo(a) - prazo(b))
     || String(a.pedido_id).localeCompare(String(b.pedido_id)));
 }
 
 export function contarEtapas(linhas) {
   const c = { pendentes: 0, a_faturar: 0, aguardando: 0, despachado: 0, alertas: 0 };
   for (const l of linhas) {
+    if (l.etapa === 'cancelado') continue;
     c[l.etapa]++;
     if (l.etapa !== 'despachado') c.pendentes++;
     if (l.alerta) c.alertas++;

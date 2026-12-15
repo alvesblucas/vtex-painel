@@ -147,6 +147,9 @@ export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca =
   const visivel = faturadoVisivel(p.prazo, p.faturado, agoraMs, fusoHoras);
   // Devolução total depois de faturar (nota de entrada na OMS): não vai sair; nunca vira alerta.
   if (p.devolucao === 'total') return { situacao: 'devolvido', visivel };
+  // Pedido cancelado na Amazon (o pedido inteiro, não só a etiqueta): não vai sair. Na Intelipost "cancelado" pode ser
+  // só o envio refeito, então lá segue como antes.
+  if (p.fonte === 'amazon' && p.ras_situacao === 'cancelado') return { situacao: 'cancelado', visivel };
   // Bisturi Express (entrega própria): situação pelas noites sem baixa, antes do "coletado"; alertas ficam visíveis.
   if (p.fonte === 'bisturi_express' && p.ras_situacao !== 'cancelado') {
     const be = situacaoBE({ situacao: p.ras_situacao, estado: p.ras_estado, noites_sem_baixa: p.noites_sem_baixa, previsao: p.previsao, nf_emissao: p.nf_emissao }, agoraMs, fusoHoras);
@@ -186,7 +189,8 @@ export function liberacaoEtiqueta(prazoIso, fusoHoras, hora = ETIQUETA_HORA) {
 
 // Só pedidos da Amazon (código MZN) com prazo: { libera, liberada } ou null.
 export function etiquetaDoPedido(pedido, agoraMs, fusoHoras) {
-  if (!String(pedido?.pedido_id ?? '').startsWith('MZN-')) return null;
+  // Só pedido DBA (etiqueta da Amazon); o sem sufixo vai pela transportadora da loja.
+  if (!/^MZN-.+_DBA$/.test(String(pedido?.pedido_id ?? ''))) return null;
   const libera = liberacaoEtiqueta(pedido.prazo, fusoHoras);
   return libera ? { libera, liberada: agoraMs >= Date.parse(libera) } : null;
 }

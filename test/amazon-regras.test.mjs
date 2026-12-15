@@ -126,3 +126,14 @@ test('mudança descoberta pela conferência não fica antes da consulta anterior
   assert.equal(l.coletado_em, '2026-12-10T14:00:00.000Z');
   assert.equal(l.ultimo_evento_em, '2026-12-10T14:00:00.000Z');
 });
+
+test('pedido sem DBA (Total Express): SHIPPED usa a hora da confirmação do envio', () => {
+  const o = ped(1);
+  o.packages = [{ carrier: 'Total Express', shippingService: 'Total Expresso', packageStatus: { status: 'SHIPPED' } }];
+  o.lastUpdatedTime = '2026-12-09T14:40:07.167Z';
+  const l = linhaDaAmazon(o, { ...BASE, pedido_id: 'MZN-701-0052837-1344225' }, null, AGORA);
+  assert.equal(l.situacao, 'transito');
+  assert.equal(l.coletado_em, '2026-12-09T14:40:07.167Z');
+  assert.equal(l.transportadora, 'Total Express');
+  assert.equal(l.pedido_id, 'MZN-701-0052837-1344225');
+});
