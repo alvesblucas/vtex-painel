@@ -3,16 +3,16 @@ import { montarHash } from '../estado.js';
 import { brl, brlK, deltaPct, esc, int, num1 } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, pintarFileira, rotuloCmp } from './comum.js';
 
-const ATALHOS = {
+export const ATALHOS = {
   vendas: ['Vendas', 'faturamento, origens, marcas e produtos'],
   clientes: ['Clientes', 'novos × recorrentes'],
-  estoque: ['Estoque', ''],
-  pedidos: ['Pedidos', ''],
+  estoque: ['Estoque', 'o que comprar, pedidos feitos e voltaram'],
+  pedidos: ['Pedidos', 'site, marketplaces, expedição e rastreio'],
   avaliacoes: ['Avaliações', ''],
   precos: ['Preços e Outlet', ''],
   saude: ['Saúde', ''],
 };
-const PRONTAS = new Set(['vendas', 'clientes']);
+export const PRONTAS = new Set(['vendas', 'clientes', 'estoque', 'pedidos']);
 
 const pctTxt = (n) => `${num1(n)}%`;
 
