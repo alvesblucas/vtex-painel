@@ -230,3 +230,18 @@ test('devolução total com rastreio em problema não conta no alerta', async ()
   assert.equal(corpo.contagem.alerta, 0);
   assert.equal(corpo.contagem.problema, 0);
 });
+
+test('NF do despacho quando o rastreio não traz (Amazon, Raia, Magalu): na lista e na busca, inclusive 2 notas', async () => {
+  const db = await banco();
+  const agora = Date.now();
+  await linha(db, 'MZN-701-1_DBA', { canal: 'Amazon', nf: null, situacao: 'aguardando', estado: 'PENDING', fonte: 'amazon' });
+  await linha(db, 'RDM-2', { canal: 'Drogasil/Raia', nf: null, fonte: 'raia' });
+  const h = 'INSERT INTO despacho_historico (pedido_id, marketplace, dia, compra, chegou_vtex, prazo, prazo_fonte, faturado, nf) VALUES (?,?,?,?,?,?,?,?,?)';
+  await db.prepare(h).bind('MZN-701-1_DBA', 'Amazon', '2026-12-15', iso(agora), iso(agora), iso(agora + DIA), 'marketplace', iso(agora), '404968').run();
+  await db.prepare(h).bind('RDM-2', 'Drogasil/Raia', '2026-12-15', iso(agora), iso(agora), iso(agora + DIA), 'regra', iso(agora), '404970, 404971').run();
+  const lista = (await pedir(db, '/api/pedidos/rastreio')).corpo.pedidos;
+  assert.equal(lista.find((p) => p.pedido_id === 'MZN-701-1_DBA').nf, '404968');
+  const achar = async (q) => (await pedir(db, `/api/pedidos/rastreio?q=${encodeURIComponent(q)}`)).corpo.resultados.map((r) => [r.pedido_id, r.nf]);
+  assert.deepEqual(await achar('404968'), [['MZN-701-1_DBA', '404968']]);
+  assert.deepEqual(await achar('000404971'), [['RDM-2', '404970, 404971']]);
+});
