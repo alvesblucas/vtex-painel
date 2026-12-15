@@ -162,3 +162,13 @@ test('sub-aba Expedição em Pedidos', () => {
   assert.equal(h.aba, 'pedidos');
   assert.equal(h.sub, 'expedicao');
 });
+
+test('Modo TV: tv=1 só na Expedição, lido e mantido no hash canônico', () => {
+  const h = lerHash('#pedidos/expedicao?tv=1', '2026-12-15');
+  assert.equal(h.tv, true);
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao', { tv: true }), '#pedidos/expedicao?tv=1');
+  assert.equal(montarHash('pedidos', h.filtros, 'expedicao'), '#pedidos/expedicao');
+  assert.equal('tv' in lerHash('#pedidos/expedicao', '2026-12-15'), false);
+  assert.equal('tv' in lerHash('#pedidos/marketplaces?tv=1', '2026-12-15'), false);
+  assert.equal(montarHash('pedidos', h.filtros, 'marketplaces', { tv: true }), '#pedidos/marketplaces');
+});

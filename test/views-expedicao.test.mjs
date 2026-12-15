@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filtrar, textoDesde, textoPrazo, textoEtiquetaExp, apelidoTransportadora, htmlTabela, htmlQuadros, CABECALHO,
+  paginar, modoTvDaUrl, POR_PAGINA, TROCA_MS, RECARGA_MS,
 } from '../public/js/views/expedicao.js';
 
 const AGORA = Date.parse('2026-12-15T15:00:00Z'); // 12:00 local
@@ -92,4 +93,32 @@ test('htmlQuadros: 4 botões com número e aria-pressed no atual', () => {
   assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 1);
   assert.ok(/data-etapa="aguardando"[^>]*aria-pressed="true"/.test(html));
   assert.ok(html.includes('>7<'));
+});
+
+test('paginar: 40 linhas em páginas de 15', () => {
+  const ls = Array.from({ length: 40 }, (_, i) => i);
+  assert.deepEqual(paginar(ls, 3), { itens: ls.slice(30), pagina: 3, total: 3 });
+  assert.deepEqual(paginar(ls, 1).itens, ls.slice(0, 15));
+  assert.equal(POR_PAGINA, 15);
+  assert.equal(TROCA_MS, 15000);
+  assert.equal(RECARGA_MS, 300000);
+});
+
+test('paginar: página fora do intervalo volta à 1', () => {
+  const ls = Array.from({ length: 40 }, (_, i) => i);
+  assert.equal(paginar(ls, 4).pagina, 1);
+  assert.equal(paginar(ls, 0).pagina, 1);
+  assert.deepEqual(paginar(ls, 4).itens, ls.slice(0, 15));
+});
+
+test('paginar lista vazia', () => {
+  assert.deepEqual(paginar([], 1), { itens: [], pagina: 1, total: 1 });
+  assert.deepEqual(paginar([], 5), { itens: [], pagina: 1, total: 1 });
+});
+
+test('modoTvDaUrl', () => {
+  assert.equal(modoTvDaUrl('#pedidos/expedicao?tv=1'), true);
+  assert.equal(modoTvDaUrl('#pedidos/expedicao'), false);
+  assert.equal(modoTvDaUrl('#pedidos/expedicao?tv=0'), false);
+  assert.equal(modoTvDaUrl(''), false);
 });

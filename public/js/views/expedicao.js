@@ -90,11 +90,33 @@ function vazioDe(dados, filtros) {
   return filtros.etapa || filtros.marketplace || filtros.busca || filtros.soAlerta ? 'Nenhum pedido com estes filtros.' : 'Nenhum pedido pendente.';
 }
 
+export const POR_PAGINA = 15;
+export const TROCA_MS = 15_000;
+
+// Página fora do intervalo volta à 1; lista vazia é "página 1 de 1".
+export function paginar(linhas, pagina, porPagina = POR_PAGINA) {
+  const total = Math.max(1, Math.ceil(linhas.length / porPagina));
+  const p = Number.isInteger(pagina) && pagina >= 1 && pagina <= total ? pagina : 1;
+  return { itens: linhas.slice((p - 1) * porPagina, p * porPagina), pagina: p, total };
+}
+
+export function modoTvDaUrl(hash) {
+  const texto = String(hash ?? '');
+  const i = texto.indexOf('?');
+  return i >= 0 && new URLSearchParams(texto.slice(i + 1)).get('tv') === '1';
+}
+
+const ROTULO_ETAPA = Object.fromEntries(QUADROS);
+
 // Monta a sub-aba em `el`. Devolve a promessa da 1ª carga (para o render da aba esperar).
 export function montar(el, ctx, fuso) {
   el.innerHTML = `
     <section class="card secao exp" aria-labelledby="t-exp">
-      <div class="card-head"><h2 id="t-exp">Expedição</h2><span class="sub" data-e="atualizado"></span></div>
+      <div class="card-head">
+        <h2 id="t-exp">Expedição <span class="exp-tv-filtro" data-e="tv-filtro"></span></h2>
+        <span class="sub" data-e="atualizado"></span>
+        <button type="button" class="exp-btn-tv" data-e="tv">Modo TV</button>
+      </div>
       <div class="exp-quadros" data-e="quadros"></div>
       <div class="exp-barra">
         <div class="exp-chips" data-e="chips" aria-label="Marketplace"></div>
@@ -102,10 +124,15 @@ export function montar(el, ctx, fuso) {
         <label class="exp-alerta"><input type="checkbox" data-e="alerta"> Só com alerta</label>
       </div>
       <div data-e="lista"></div>
+      <div class="exp-paginas" data-e="paginas"></div>
     </section>`;
   const e = (k) => el.querySelector(`[data-e="${k}"]`);
   const filtros = { etapa: 'pendentes', marketplace: '', busca: '', soAlerta: false };
   let dados = null;
+  let pagina = 1;
+  let tv = false;
+  let timerTv = null;
+
   const pintar = () => {
     if (!dados) return;
     const agora = Date.now();
@@ -115,26 +142,79 @@ export function montar(el, ctx, fuso) {
     if (filtros.marketplace && !nomes.includes(filtros.marketplace)) filtros.marketplace = '';
     e('chips').innerHTML = htmlChips(nomes, filtros.marketplace);
     e('atualizado').textContent = rotuloAtualizado(dados.atualizado, agora, fuso);
-    e('lista').innerHTML = htmlTabela(filtrar(linhas, filtros), agora, fuso, vazioDe(dados, filtros));
+    const pg = paginar(filtrar(linhas, filtros), pagina);
+    pagina = pg.pagina;
+    e('lista').innerHTML = htmlTabela(pg.itens, agora, fuso, vazioDe(dados, filtros));
+    e('paginas').innerHTML = pg.total > 1 || tv
+      ? `<button type="button" data-pg="-1" aria-label="Página anterior"${tv ? ' hidden' : ''}>‹</button>
+         <span>Página ${pg.pagina} de ${pg.total}</span>
+         <button type="button" data-pg="1" aria-label="Próxima página"${tv ? ' hidden' : ''}>›</button>`
+      : '';
+    e('tv-filtro').textContent = tv ? `· ${ROTULO_ETAPA[filtros.etapa] ?? ''}${filtros.marketplace ? ` · ${filtros.marketplace}` : ''}${filtros.soAlerta ? ' · só com alerta' : ''}` : '';
   };
+  const mudar = (fn) => { fn(); pagina = 1; pintar(); };
   e('quadros').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-etapa]');
-    if (!b) return;
-    filtros.etapa = b.dataset.etapa;
-    pintar();
+    if (b) mudar(() => { filtros.etapa = b.dataset.etapa; });
   });
   e('chips').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-mkt]');
+    if (b) mudar(() => { filtros.marketplace = b.dataset.mkt; });
+  });
+  e('busca').addEventListener('input', (ev) => mudar(() => { filtros.busca = ev.target.value; }));
+  e('alerta').addEventListener('change', (ev) => mudar(() => { filtros.soAlerta = ev.target.checked; }));
+  e('paginas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-pg]');
     if (!b) return;
-    filtros.marketplace = b.dataset.mkt;
+    pagina += Number(b.dataset.pg);
+    if (pagina < 1) pagina = paginar(filtrar(dados?.linhas ?? [], filtros), 1).total;
     pintar();
   });
-  e('busca').addEventListener('input', (ev) => { filtros.busca = ev.target.value; pintar(); });
-  e('alerta').addEventListener('change', (ev) => { filtros.soAlerta = ev.target.checked; pintar(); });
+
+  // ---------- Modo TV ----------
+  const comTv = (ligado) => {
+    const h = window.location.hash.replace(/[?&]tv=1\b/, '').replace(/\?$/, '');
+    window.history.replaceState(null, '', ligado ? `${h}${h.includes('?') ? '&' : '?'}tv=1` : h);
+  };
+  const aoTecla = (ev) => { if (ev.key === 'Escape') sairTv(); };
+  const aoTelaCheia = () => { if (!document.fullscreenElement && tv) sairTv(); };
+  function entrarTv({ telaCheia }) {
+    tv = true;
+    document.body.classList.add('exp-tv');
+    e('tv').textContent = 'Sair do modo TV';
+    comTv(true);
+    if (telaCheia) document.documentElement.requestFullscreen?.().catch(() => {});
+    document.addEventListener('keydown', aoTecla);
+    document.addEventListener('fullscreenchange', aoTelaCheia);
+    clearInterval(timerTv);
+    timerTv = setInterval(() => {
+      if (!ctx.vivo()) { sairTv(); return; }
+      pagina += 1; // passou do fim: paginar volta à 1
+      pintar();
+    }, TROCA_MS);
+    pintar();
+  }
+  function sairTv() {
+    if (!tv) return;
+    tv = false;
+    clearInterval(timerTv);
+    document.body.classList.remove('exp-tv');
+    document.removeEventListener('keydown', aoTecla);
+    document.removeEventListener('fullscreenchange', aoTelaCheia);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (ctx.vivo()) {
+      e('tv').textContent = 'Modo TV';
+      comTv(false);
+      pagina = 1;
+      pintar();
+    }
+  }
+  e('tv').addEventListener('click', () => (tv ? sairTv() : entrarTv({ telaCheia: true })));
+  if (modoTvDaUrl(window.location.hash)) entrarTv({ telaCheia: false }); // tela cheia exige um clique
 
   const carregar = () => ctx.api('/api/pedidos/expedicao');
   const timer = setInterval(async () => {
-    if (!ctx.vivo()) { clearInterval(timer); return; }
+    if (!ctx.vivo()) { clearInterval(timer); sairTv(); return; }
     try {
       const d = await carregar();
       if (ctx.vivo()) { dados = d; pintar(); }

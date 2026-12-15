@@ -95,10 +95,14 @@ export function lerHash(hash, hoje = hojeLocal()) {
   for (const l of LISTAS) filtros[l] = unicos(params.getAll(l));
   const subs = SUBS[aba];
   if (!subs) return { aba, filtros };
-  return { aba, sub: subs.includes(subLida) ? subLida : subs[0], filtros };
+  const sub = subs.includes(subLida) ? subLida : subs[0];
+  // Modo TV (Pedidos › Expedição): `tv=1` abre a tela já passando as páginas.
+  return { aba, sub, filtros, ...(ehTv(aba, sub) && params.get('tv') === '1' ? { tv: true } : {}) };
 }
 
-export function montarHash(aba, filtros, sub) {
+const ehTv = (aba, sub) => aba === 'pedidos' && sub === 'expedicao';
+
+export function montarHash(aba, filtros, sub, { tv = false } = {}) {
   const params = new URLSearchParams();
   if (filtros.periodo === PERSONALIZADO) {
     params.append('de', filtros.de);
@@ -108,6 +112,7 @@ export function montarHash(aba, filtros, sub) {
   }
   if (filtros.cmp && filtros.cmp !== CMP_PADRAO) params.append('cmp', filtros.cmp);
   for (const l of LISTAS) for (const v of filtros[l] ?? []) params.append(l, v);
+  if (tv && ehTv(aba, sub)) params.append('tv', '1');
   const q = params.toString();
   const subs = SUBS[aba];
   const caminho = subs && sub && subs.includes(sub) && sub !== subs[0] ? `${aba}/${sub}` : aba;

@@ -944,3 +944,24 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 .exp-tabela th:nth-child(5) { width: 13%; } .exp-tabela th:nth-child(6) { width: 12%; }
 .exp-tabela th:nth-child(7) { width: 11%; } .exp-tabela th:nth-child(8) { width: 12%; }
 .exp-st { font-size: 12px; }
+.exp .card-head { align-items: center; gap: 12px; }
+.exp-btn-tv { margin-left: 12px; min-height: 36px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.exp-btn-tv:hover { background: var(--hover); }
+.exp-tv-filtro { color: var(--muted); font-weight: 400; }
+.exp-paginas { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+.exp-paginas button { min-width: 44px; min-height: 36px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
+/* Modo TV: só a Expedição, letra grande, sem menu nem filtros (página passa sozinha). */
+body.exp-tv .app { grid-template-columns: minmax(0, 1fr); }
+body.exp-tv .lateral, body.exp-tv .veu, body.exp-tv .topo, body.exp-tv .barra-filtros, body.exp-tv .avisos,
+body.exp-tv .sub-abas, body.exp-tv .rodape, body.exp-tv .exp-barra { display: none !important; }
+body.exp-tv .conteudo { padding: 20px 28px; }
+body.exp-tv .exp h2 { font-size: 22px; }
+body.exp-tv .exp-quadro-n { font-size: 44px; }
+body.exp-tv .exp-quadro-r { font-size: 18px; }
+body.exp-tv .exp-tabela th { font-size: 15px; }
+body.exp-tv .exp-tabela td { font-size: 20px; padding: 11px 12px; }
+body.exp-tv .exp-st { font-size: 16px; }
+body.exp-tv .exp-paginas { font-size: 18px; }
+body.exp-tv .exp .card-head .sub { font-size: 16px; margin-left: auto; }
