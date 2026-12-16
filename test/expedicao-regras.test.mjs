@@ -218,14 +218,17 @@ test('Amazon "sem etiqueta" só vira alerta 1 h depois da nota (a Amazon leva un
   assert.equal(velho.alerta, true);
 });
 
-test('Raia: 53 = Sem etiqueta (alerta); 5 sem coleta = Etiqueta emitida', () => {
-  const sem = fat({ ras_estado: '53', prazo: AMANHA_FIM });
+test('Raia: 50 = Sem etiqueta (alerta); 4, 53 e 5 sem coleta = Etiqueta emitida', () => {
+  // Sequência do Portal RD: 3 aguardando faturamento -> 50 aguardando etiqueta -> 4/53 aguardando coleta/envio -> 5.
+  const sem = fat({ ras_estado: '50', prazo: AMANHA_FIM });
   assert.deepEqual(sem.etiqueta, { problema: 'sem etiqueta' });
   assert.equal(sem.alerta, true);
-  const emitida = fat({ ras_estado: '5', prazo: AMANHA_FIM });
-  assert.deepEqual(emitida.etiqueta, { emitida: true });
-  assert.equal(emitida.alerta, false);
-  assert.deepEqual(fat({ ras_estado: '50', prazo: AMANHA_FIM }).etiqueta, { problema: 'sem etiqueta' }); // aguardando etiqueta
+  for (const estado of ['4', '53', '5']) {
+    const l = fat({ ras_estado: estado, prazo: AMANHA_FIM });
+    assert.deepEqual(l.etiqueta, { emitida: true }, estado);
+    assert.equal(l.alerta, false, estado);
+  }
+  assert.equal(fat({ ras_estado: '3' }).etiqueta, null);
   assert.equal(fat({ ras_estado: '6x' }).etiqueta, null);
   assert.equal(fat({ fonte: null, ras_estado: null }).etiqueta, null);
 });
@@ -237,7 +240,7 @@ test('Magalu: faturado = Sem etiqueta; etiqueta = Etiqueta emitida', () => {
 });
 
 test('sem etiqueta de Raia e Magalu só vira alerta 1 h depois da nota', () => {
-  const raia = fat({ ras_estado: '53', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' });
+  const raia = fat({ ras_estado: '50', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' });
   assert.equal(raia.etiqueta, null);
   assert.equal(raia.alerta, false);
   const m = { pedido_id: 'MGZ-2', marketplace: 'Magalu', fonte: 'magalu', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' };
