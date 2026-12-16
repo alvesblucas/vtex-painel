@@ -17,7 +17,7 @@ const MAGALU = new Set(['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_age
 // 'emitida' ou 'cancelada'. Raia: 53 Aguardando Coleta / Envio = antes da etiqueta; 5 Em Transporte aparece quando a
 // etiqueta é criada (a coleta vem pelos eventos). Magalu: evento "Etiqueta emitida". Amazon DBA: pacote existe.
 const ETIQUETA_POR_CANAL = {
-  raia: { 53: 'sem', 5: 'emitida' },
+  raia: { 50: 'sem', 53: 'sem', 5: 'emitida' }, // 50 Aguardando Etiqueta
   magalu: { faturado: 'sem', etiqueta: 'emitida' },
   amazon: { SEM_PACOTE: 'sem', LABEL_CANCELLED: 'cancelada', PENDING_SCHEDULE: 'emitida', PENDING_PICK_UP: 'emitida',
     PENDING_DROP_OFF: 'emitida', PENDING_CARRIER_SCAN: 'emitida' },

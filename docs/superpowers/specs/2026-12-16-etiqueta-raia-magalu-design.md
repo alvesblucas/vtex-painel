@@ -5,7 +5,7 @@ quer ver quem ainda precisa de etiqueta e quem só espera coleta. Hoje a coluna 
 quando a etiqueta existe, mostra o horário calculado ("Etiqueta liberada"), não a confirmação.
 
 **Objetivo:** coluna Etiqueta da Expedição (pedidos "Aguardando coleta") mostra, por canal:
-- **Raia:** `ras_estado` '53' (Aguardando Coleta / Envio, antes da etiqueta) → "Sem etiqueta"; '5' (Em Transporte, sem
+- **Raia:** `ras_estado` '50' (Aguardando Etiqueta) ou '53' (Aguardando Coleta / Envio, antes da etiqueta) → "Sem etiqueta"; '5' (Em Transporte, sem
   coleta) → "Etiqueta emitida". Outros códigos ou sem linha de rastreio → vazio.
 - **Magalu:** `ras_estado` 'faturado' → "Sem etiqueta"; 'etiqueta' → "Etiqueta emitida". Sem linha → vazio.
 - **Amazon DBA:** pacote existe (PENDING_*) → "Etiqueta emitida" (antes "Etiqueta liberada"); SEM_PACOTE e

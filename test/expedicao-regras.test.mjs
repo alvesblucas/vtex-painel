@@ -225,6 +225,7 @@ test('Raia: 53 = Sem etiqueta (alerta); 5 sem coleta = Etiqueta emitida', () => 
   const emitida = fat({ ras_estado: '5', prazo: AMANHA_FIM });
   assert.deepEqual(emitida.etiqueta, { emitida: true });
   assert.equal(emitida.alerta, false);
+  assert.deepEqual(fat({ ras_estado: '50', prazo: AMANHA_FIM }).etiqueta, { problema: 'sem etiqueta' }); // aguardando etiqueta
   assert.equal(fat({ ras_estado: '6x' }).etiqueta, null);
   assert.equal(fat({ fonte: null, ras_estado: null }).etiqueta, null);
 });
