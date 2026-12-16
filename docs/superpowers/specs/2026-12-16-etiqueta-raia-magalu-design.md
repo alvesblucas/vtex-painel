@@ -20,3 +20,7 @@ novo; (2) gravar uma coluna "etiqueta_em" nos coletores — daria a hora, mas ex
 ganho para a TV agora.
 
 **Decidido com o usuário:** o estoque gera a etiqueta no Portal RD (16/12), então 53 = sem etiqueta.
+
+**Correção 16/12 (v0.21.1):** 53 NÃO é "sem etiqueta". Sequência do Portal RD (spec 2026-12-10-rastreio-raia):
+3 aguardando faturamento → 50 aguardando etiqueta → 4/53 aguardando coleta/envio → 5 em transporte. Pedido
+RDM-261215054561 em 53 estava com etiqueta impressa no portal. Agora: 50 = sem; 4, 53 e 5 (sem coleta) = emitida.
