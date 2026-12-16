@@ -111,8 +111,11 @@ test('Amazon: Levar à postagem; sem etiqueta e cancelada são alerta', () => {
   assert.deepEqual(sem.etiqueta, { problema: 'sem etiqueta' });
   assert.equal(sem.alerta, true);
   assert.deepEqual(fat({ ...a, ras_estado: 'LABEL_CANCELLED' }).etiqueta, { problema: 'cancelada' });
-  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_PICK_UP' }).etiqueta, { emitida: true });
-  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_DROP_OFF' }).etiqueta, { emitida: true });
+  // O pacote existe desde a entrada do pedido: não prova etiqueta. Vale a regra da véspera às 16h.
+  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_PICK_UP' }).etiqueta, { libera: '2026-12-15T19:00:00.000Z', liberada: false });
+  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_DROP_OFF', prazo: '2026-12-22T02:59:59.000Z' }).etiqueta,
+    { libera: '2026-12-20T19:00:00.000Z', liberada: false }); // prazo 21/12 -> libera 20/12 às 16h
+  assert.equal(fat({ ...a, ras_estado: 'PENDING_PICK_UP', prazo: HOJE_FIM }).etiqueta.liberada, true);
 });
 
 test('faturado sem prazo = Sem despacho, alerta, prazo null', () => {

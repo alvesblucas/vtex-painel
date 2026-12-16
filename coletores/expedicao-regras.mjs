@@ -15,12 +15,12 @@ const ALERTAS = new Set(['nao_coletado', 'nao_entregue_agencia', 'magalu_sem_dad
 const MAGALU = new Set(['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'magalu_sem_dado']);
 // Etiqueta gerada pelo estoque, pelo estado que o rastreio de cada canal já grava: 'sem' (ainda não gerou),
 // 'emitida' ou 'cancelada'. Raia, na sequência do Portal RD: 50 Aguardando Etiqueta = sem; 4/53 Aguardando Coleta /
-// Envio e 5 Em Transporte (sem coleta nos eventos) = etiqueta pronta. Magalu: evento "Etiqueta emitida". Amazon DBA: pacote existe.
+// Envio e 5 Em Transporte (sem coleta nos eventos) = etiqueta pronta. Magalu: evento "Etiqueta emitida".
 const ETIQUETA_POR_CANAL = {
   raia: { 50: 'sem', 4: 'emitida', 53: 'emitida', 5: 'emitida' },
   magalu: { faturado: 'sem', etiqueta: 'emitida' },
-  amazon: { SEM_PACOTE: 'sem', LABEL_CANCELLED: 'cancelada', PENDING_SCHEDULE: 'emitida', PENDING_PICK_UP: 'emitida',
-    PENDING_DROP_OFF: 'emitida', PENDING_CARRIER_SCAN: 'emitida' },
+  // Amazon DBA: o pacote nasce com o pedido, então não prova etiqueta; com pacote vale a regra da véspera às 16h.
+  amazon: { SEM_PACOTE: 'sem', LABEL_CANCELLED: 'cancelada' },
 };
 const DBA = /^MZN-.+_DBA$/;
 
