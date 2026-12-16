@@ -448,3 +448,25 @@ test('completa rastreio de quem tem nf, ainda não saiu e está sem código', as
   assert.equal(linhas.find((x) => x.pedido_id === saiu).rastreio_codigo, null);
   assert.ok(logs.some((m) => m.startsWith('Despacho:') && m.includes(', 1 com rastreio')), logs.join('\n'));
 });
+
+test('completar: sem NF vem antes do rastreio; rastreio só nos faturados dos últimos 3 dias', async () => {
+  const vtex = vtexFalso();
+  const { db, deps } = await montar(vtex);
+  const rastreio = await historicoSemNf(db, 100, { diasAtras: 1, prefixo: 'T' }); // com NF, sem código, não saíram
+  await db.prepare("UPDATE despacho_historico SET nf = 'N' WHERE pedido_id LIKE 'T-%'").run();
+  const [semNf] = await historicoSemNf(db, 1, { diasAtras: 5, prefixo: 'S' }); // sem NF, já saiu, mais antigo
+  await db.prepare("INSERT INTO rastreio (pedido_id, situacao, atualizado, coletado_em, fonte) VALUES (?, 'transito', ?, ?, 'raia')")
+    .bind(semNf, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z').run();
+  const [velho] = await historicoSemNf(db, 1, { diasAtras: 5, prefixo: 'V' }); // com NF, sem código, 5 dias: não relê
+  await db.prepare("UPDATE despacho_historico SET nf = 'N' WHERE pedido_id = ?").bind(velho).run();
+  const getOriginal = vtex.get;
+  vtex.get = async (c) => {
+    const id = new URL(c, 'http://falso').pathname.split('/').pop();
+    if ([...rastreio, semNf, velho].includes(id)) return structuredClone(comNota(id, `N${id}`));
+    return getOriginal(c);
+  };
+  await rodar(deps);
+  const linhas = await todas(db, 'despacho_historico');
+  assert.equal(linhas.find((l) => l.pedido_id === semNf).nf, `N${semNf}`);
+  assert.equal(linhas.find((l) => l.pedido_id === velho).nf, 'N');
+});

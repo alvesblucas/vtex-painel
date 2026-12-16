@@ -362,7 +362,8 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   também completa até 100 faturados dos últimos 15 dias ainda sem NF, primeiro os que ainda não saíram (v0.20.2). Log: `…, N NF completadas`.
 - **Rastreio (v0.22.0, migração 0016):** código (`trackingNumber`, distintos, ", ") e link (`trackingUrl` http/https) do
   pacote de saída da VTEX em `despacho_historico.rastreio_codigo` / `rastreio_link`. O completar relê também quem tem NF,
-  está sem código e ainda não saiu (o código pode chegar depois da nota). Rastreio não indica saída: na Bisturi Express
+  está sem código, ainda não saiu e foi faturado nos últimos 3 dias (o código pode chegar depois da nota); quem está
+  sem NF vem antes. Rastreio não indica saída: na Bisturi Express
   nasce com a NF. Log: `…, N com rastreio`. A coluna na Expedição vem depois da conferência por canal.
 
 ## Atualizando
