@@ -230,7 +230,7 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
 
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: FONTE, quando, ok: 1, registros: novos + relidos, erro: null });
-    const textoNoite = jaRelida ? 'não relida' : lote === null ? 'não relida' : lote ? 'com lote' : 'sem lote';
+    const textoNoite = jaRelida ? 'já relida' : lote === null ? 'não relida' : lote ? 'com lote' : 'sem lote';
     const resumo = { faturados: lista.length, abertos: abertos.length, novos, relidos, baixas: baixas.length, noite, lote, incompleto, outraFonte, api, ms };
     if (semRegraApi.size) log(`Bisturi Express: status da API sem regra: ${[...semRegraApi].map((t) => `"${t}"`).join(', ')}`);
     const textoApi = conf.api ? `, API: ${api.consultas} consultas (${api.ok} ok)${api.parou ? `, API parou: ${motivoApi}` : ''}` : '';

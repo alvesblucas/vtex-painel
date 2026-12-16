@@ -188,6 +188,7 @@ test('API: teto por rodada, os sem despacho primeiro', async () => {
   assert.equal((await linha(db, 'p5')).estado, 'aguardando_saida');
   assert.ok((await linha(db, 'p5')).api_consultado);
   assert.match(logs.at(-1), /, API: 2 consultas \(2 ok\)/);
+  assert.match(logs.at(-1), /noite 09\/12 já relida/); // releitura feita numa rodada anterior
 });
 
 test('API: despachado vira saiu com coletado_em; consultado há 30 min não repete', async () => {
