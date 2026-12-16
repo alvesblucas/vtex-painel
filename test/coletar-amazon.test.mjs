@@ -146,6 +146,30 @@ test('confere no máximo 20, na ordem de prioridade', async () => {
   assert.deepEqual(c2.slice(15), novos.slice(0, 5)); // faturado mais antigo primeiro
 });
 
+test('vencido sem consulta há 24 h tem vaga reservada (o mais esquecido primeiro, até 5)', async () => {
+  const ids = (n, pre) => Array.from({ length: n }, (_, i) => `${pre}-${String(i).padStart(2, '0')}`);
+  const recentes = ids(25, '702-0000000-00000'); // prazo de hoje, consultados há 2 h
+  const esquecidos = ids(7, '704-0000000-00000'); // prazo antigo, sem consulta há 2–4 dias
+  const { amazon } = await (async () => {
+    const m = await montar({
+      despacho: [
+        ...recentes.map((o, i) => [o, { prazo: iso(Date.parse('2026-12-11T02:59:59.000Z') - i * 60_000) }]),
+        ...esquecidos.map((o) => [o, { prazo: '2026-12-08T02:59:59.000Z' }]),
+      ],
+      anteriores: [
+        ...recentes.map((o) => ({ pedido_id: pid(o), situacao: 'aguardando', consultado: iso(AGORA - 2 * H) })),
+        ...esquecidos.map((o, i) => ({ pedido_id: pid(o), situacao: 'aguardando', consultado: iso(AGORA - (48 + i * 10) * H) })),
+      ],
+    });
+    await rodar(m.deps);
+    return m;
+  })();
+  const c = pedidosConferidos(amazon);
+  assert.equal(c.length, 20);
+  assert.deepEqual(c.slice(0, 5), esquecidos.slice(2).reverse()); // consulta mais antiga primeiro
+  assert.deepEqual(c.slice(5), recentes.slice(0, 15)); // o resto segue o prazo mais recente
+});
+
 test('reconsulta trânsito parado há 24 h', async () => {
   const { deps, amazon } = await montar({
     despacho: [[id(2)], [id(3)]],

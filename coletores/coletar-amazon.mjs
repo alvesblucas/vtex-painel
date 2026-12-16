@@ -22,6 +22,10 @@ const DESPACHO_DIAS = 45; // faturados mais antigos não são acompanhados (a li
 const VENCIDO_DIAS = 7; // aguardando com prazo nos últimos 7 dias (a janela da tela do despacho)
 const RECONFERIR_AGUARDANDO_MS = H;
 const RECONFERIR_TRANSITO_MS = DIA_MS;
+// Vencido aguardando sem consulta há 24 h ou mais: tem vagas reservadas na fila (o mais esquecido primeiro), senão os
+// de prazo recente (reconferidos de hora em hora) ocupam as 20 vagas e os antigos nunca voltam a ser conferidos.
+const ESQUECIDO_MS = DIA_MS;
+const ESQUECIDOS_MAX = 5;
 const FINALIZADO_DIAS = 30; // mesmas regras de limpeza da Intelipost e da Raia
 const ABERTO_MAX_DIAS = 60;
 // DBA (etiqueta Amazon) e envio próprio pela transportadora da loja (ex.: Total Express), que não leva o sufixo.
@@ -88,14 +92,19 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
       } else if (a.situacao === 'aguardando') {
         const ref = d.prazo ?? d.faturado;
         const dia = diaLocal(Date.parse(ref), fuso);
-        if (dia <= hoje && dia >= desdeVencido && consultadoAntesDe(a, RECONFERIR_AGUARDANDO_MS)) vencidos.push([orderId, ref]);
+        if (dia <= hoje && dia >= desdeVencido && consultadoAntesDe(a, RECONFERIR_AGUARDANDO_MS)) vencidos.push([orderId, ref, a.consultado ?? '']);
       } else if (['transito', 'saiu', 'problema'].includes(a.situacao) && consultadoAntesDe(a, RECONFERIR_TRANSITO_MS)) {
         parados.push([orderId, a.consultado ?? '']);
       }
     }
     const porChave = (x, y) => String(x[1]).localeCompare(String(y[1]));
-    // Vencidos: o prazo mais recente primeiro (o de hoje vira "Não coletado" à meia-noite).
-    const fila = [...vencidos.sort((x, y) => porChave(y, x)), ...novos.sort(porChave), ...parados.sort(porChave)].slice(0, CONFERIR_MAX);
+    // Vencidos: até 5 vagas para os esquecidos (consulta mais antiga primeiro); depois o prazo mais recente primeiro
+    // (o de hoje vira "Não coletado" à meia-noite).
+    const esquecidos = vencidos.filter((v) => consultadoAntesDe({ consultado: v[2] }, ESQUECIDO_MS))
+      .sort((x, y) => String(x[2]).localeCompare(String(y[2]))).slice(0, ESQUECIDOS_MAX);
+    const reservados = new Set(esquecidos.map((v) => v[0]));
+    const recentes = vencidos.filter((v) => !reservados.has(v[0])).sort((x, y) => porChave(y, x));
+    const fila = [...esquecidos, ...recentes, ...novos.sort(porChave), ...parados.sort(porChave)].slice(0, CONFERIR_MAX);
     let conferidos = 0;
     for (const [orderId] of fila) {
       if (restante() <= 0) break;
