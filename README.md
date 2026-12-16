@@ -346,7 +346,7 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
 - **Quadros:** Pendentes (a faturar + aguardando coleta), A faturar, Aguardando coleta e Despachados hoje. Clicar
   num quadro filtra a lista.
 - **Filtros:** chips de marketplace, busca por número do pedido ou da NF e "Só com alerta".
-- **Colunas:** Pedido, NF, Canal, Transp., Status, Etiqueta (Amazon DBA; "sem etiqueta" só depois de 1 h da nota), Desde e
+- **Colunas:** Pedido, NF, Canal, Transp., Status, Etiqueta (gerada pelo estoque: "Sem etiqueta" ou "Etiqueta emitida" — Raia pelo status do Portal RD, 53 = sem e 5 = emitida; Magalu pelo evento "Etiqueta emitida"; Amazon DBA pelo pacote; "sem etiqueta" só vira alerta depois de 1 h da nota), Desde e
   Prazo de envio. Só o prazo tem cor:
   vermelho vencido, amarelo vence hoje.
 - **Regras:** as mesmas da aba Marketplaces (prazo, coleta, agência da Magalu, etiqueta da Amazon, Bisturi Express).
