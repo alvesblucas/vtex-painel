@@ -402,3 +402,49 @@ test('completar NF: volta 15 dias e põe primeiro quem ainda não saiu', async (
   assert.equal(linhas.find((l) => l.pedido_id === parado).nf, `N${parado}`);
   assert.equal(linhas.filter((l) => l.nf).length, 100);
 });
+
+test('faturado grava rastreio no histórico', async () => {
+  const url = 'http://rastreamento.bisturi.com.br/#/tracking/69343894';
+  const f = pedido('F-RS', 'AAA', '2026-12-07T12:00:00.000Z', {
+    status: 'invoiced', invoicedDate: '2026-12-07T14:00:00.000Z',
+    packageAttachment: { packages: [{ invoiceNumber: '404968', courier: 'BISTURI EXPRESS NIT', trackingNumber: '69343894', trackingUrl: url }] },
+  });
+  const { db, deps, logs } = await montar(vtexFalso({ faturados: [f] }));
+  await rodar(deps);
+  const [h] = await todas(db, 'despacho_historico');
+  assert.equal(h.rastreio_codigo, '69343894');
+  assert.equal(h.rastreio_link, url);
+  assert.ok(logs.some((m) => m.startsWith('Despacho:') && m.includes(', 1 com rastreio')), logs.join('\n'));
+});
+
+test('completa rastreio de quem tem nf, ainda não saiu e está sem código', async () => {
+  const vtex = vtexFalso();
+  const { db, deps, logs } = await montar(vtex);
+  const [parado, saiu, comCodigo] = await historicoSemNf(db, 3, { prefixo: 'R' });
+  await db.prepare("UPDATE despacho_historico SET nf = 'N1'").run();
+  await db.prepare("UPDATE despacho_historico SET rastreio_codigo = 'JA' WHERE pedido_id = ?").bind(comCodigo).run();
+  await db.prepare("INSERT INTO rastreio (pedido_id, situacao, atualizado, coletado_em, fonte) VALUES (?, 'transito', ?, ?, 'raia')")
+    .bind(saiu, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z').run();
+  const abertos = [];
+  const getOriginal = vtex.get;
+  vtex.get = async (c) => {
+    const id = new URL(c, 'http://falso').pathname.split('/').pop();
+    if ([parado, saiu, comCodigo].includes(id)) {
+      abertos.push(id);
+      return structuredClone(pedido(id, 'AAA', '2026-12-01T12:00:00.000Z', { status: 'invoiced', invoicedDate: '2026-12-01T14:00:00.000Z',
+        packageAttachment: { packages: [{ invoiceNumber: 'N1', courier: 'Total Express', trackingNumber: `T${id}`, trackingUrl: `https://t.x/${id}` }] } }));
+    }
+    return getOriginal(c);
+  };
+  await rodar(deps);
+  assert.ok(abertos.includes(parado));
+  assert.ok(!abertos.includes(saiu)); // já saiu: não é relido
+  const linhas = await todas(db, 'despacho_historico');
+  const l = linhas.find((x) => x.pedido_id === parado);
+  assert.equal(l.rastreio_codigo, `T${parado}`);
+  assert.equal(l.rastreio_link, `https://t.x/${parado}`);
+  assert.equal(l.nf, 'N1');
+  assert.equal(linhas.find((x) => x.pedido_id === comCodigo).rastreio_codigo, 'JA'); // já tinha: não é relido pelo completar
+  assert.equal(linhas.find((x) => x.pedido_id === saiu).rastreio_codigo, null);
+  assert.ok(logs.some((m) => m.startsWith('Despacho:') && m.includes(', 1 com rastreio')), logs.join('\n'));
+});
