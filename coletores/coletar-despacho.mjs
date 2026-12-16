@@ -21,6 +21,7 @@ const PAGINAS = 30;
 const COMPLETAR_NF_MAX = 100;
 // Mesma janela da tela da Expedição (JANELA_DIAS em functions/api/pedidos/expedicao.js).
 const COMPLETAR_NF_DIAS = 15;
+const COMPLETAR_RASTREIO_DIAS = 3;
 
 export const STATUS_ABERTOS = [
   'order-created', 'order-accepted', 'on-order-completed', 'payment-pending',
@@ -172,21 +173,28 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
       throw new Error(`${stats.falhas} de ${stats.tentativas} detalhes de pedido falharam`);
     }
 
-    // Completa NF/transportadora do histórico recente sem elas. Primeiro os que ainda não saíram (estão na tela da
-    // Expedição), depois os mais recentes. Falhas contadas à parte: não derrubam a coleta.
+    // Completa NF/transportadora do histórico recente sem elas, e o rastreio de quem ainda não saiu (o código pode chegar
+    // depois da nota, ex.: etiqueta da Raia gerada mais tarde). Primeiro os que ainda não saíram (estão na tela da
+    // Expedição), depois os mais recentes. Quem está sem NF vem antes do rastreio, e o rastreio só é procurado nos
+    // faturados dos últimos 3 dias (canal que nunca manda código não fica relido 15 dias nem toma a vez da NF).
+    // Falhas contadas à parte: não derrubam a coleta.
     const noHistorico = new Set(historico.map((h) => h.pedido_id));
     const semNf = (await d1.consulta(`SELECT h.pedido_id FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
-      WHERE h.nf IS NULL AND h.dia >= ?
-      ORDER BY (r.coletado_em IS NULL AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado')) DESC,
+      WHERE (h.nf IS NULL OR (h.rastreio_codigo IS NULL AND h.faturado >= ? AND r.coletado_em IS NULL
+          AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado'))) AND h.dia >= ?
+      ORDER BY h.nf IS NULL DESC,
+        (r.coletado_em IS NULL AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado')) DESC,
         h.faturado DESC LIMIT ?`,
-      [diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), COMPLETAR_NF_MAX]))
+      [iso(agoraMs - COMPLETAR_RASTREIO_DIAS * DIA_MS), diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), COMPLETAR_NF_MAX]))
       .map((r) => r.pedido_id).filter((id) => !noHistorico.has(id));
     const completados = semNf.length
       ? await abrir(vtex, semNf.map((orderId) => ({ orderId })), { usarResumo: false, stats: { tentativas: 0, falhas: 0 }, log })
       : [];
+    let comRastreio = historico.filter((h) => h.rastreio_codigo).length;
     const atualizarNf = completados.map((p) => {
-      const { nf, transportadora } = notaETransportadora(p);
-      return `UPDATE despacho_historico SET nf = ${sqlValor(nf)}, transportadora = ${sqlValor(transportadora)} WHERE pedido_id = ${sqlValor(p.orderId)}`;
+      const { nf, transportadora, rastreio_codigo: codigo, rastreio_link: link } = notaETransportadora(p);
+      if (codigo) comRastreio++;
+      return `UPDATE despacho_historico SET nf = ${sqlValor(nf)}, transportadora = ${sqlValor(transportadora)}, rastreio_codigo = ${sqlValor(codigo)}, rastreio_link = ${sqlValor(link)} WHERE pedido_id = ${sqlValor(p.orderId)}`;
     });
 
     const partes = ['DELETE FROM despacho_aberto'];
@@ -205,7 +213,7 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     }
 
     await registrarColeta(d1, { fonte: 'despacho', quando, ok: 1, registros: linhas.length, erro: null });
-    log(`Despacho: ${linhas.length} em aberto, ${historico.length} faturados, ${novos.length} casos novos${completados.length ? `, ${completados.length} NF completadas` : ''}`);
+    log(`Despacho: ${linhas.length} em aberto, ${historico.length} faturados, ${novos.length} casos novos${completados.length ? `, ${completados.length} NF completadas` : ''}${comRastreio ? `, ${comRastreio} com rastreio` : ''}`);
     return { abertos: linhas.length, faturados: historico.length, novos };
   } catch (e) {
     try {

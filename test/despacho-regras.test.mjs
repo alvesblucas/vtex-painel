@@ -230,7 +230,7 @@ test('coletaDoFaturado: devolução total vira devolvido sem forçar visível; p
 
 test('notaETransportadora: nota de saída e courier do pacote', () => {
   const p = { packageAttachment: { packages: [{ type: 'Output', invoiceNumber: '404968', courier: 'ECTBR' }] } };
-  assert.deepEqual(notaETransportadora(p), { nf: '404968', transportadora: 'ECTBR' });
+  assert.deepEqual(notaETransportadora(p), { nf: '404968', transportadora: 'ECTBR', rastreio_codigo: null, rastreio_link: null });
 });
 
 test('notaETransportadora: ignora nota de entrada', () => {
@@ -249,7 +249,26 @@ test('notaETransportadora: sem courier usa deliveryCompany; sem nada, nulos', ()
   const p = { packageAttachment: { packages: [{ invoiceNumber: '1' }] },
     shippingData: { logisticsInfo: [{ deliveryCompany: 'Transp Y' }] } };
   assert.equal(notaETransportadora(p).transportadora, 'Transp Y');
-  assert.deepEqual(notaETransportadora({}), { nf: null, transportadora: null });
+  assert.deepEqual(notaETransportadora({}), { nf: null, transportadora: null, rastreio_codigo: null, rastreio_link: null });
+});
+
+test('notaETransportadora: rastreio do pacote de saída (código distinto, link http)', () => {
+  const url = 'http://rastreamento.bisturi.com.br/#/tracking/69343894';
+  const p = { packageAttachment: { packages: [
+    { type: 'Output', invoiceNumber: '1', trackingNumber: '69343894', trackingUrl: url },
+    { type: 'Output', trackingNumber: ' 69343894 ' }, { type: 'Input', trackingNumber: 'X9', trackingUrl: 'https://x.y/z' }] } };
+  const r = notaETransportadora(p);
+  assert.equal(r.rastreio_codigo, '69343894');
+  assert.equal(r.rastreio_link, url);
+});
+
+test('notaETransportadora: sem rastreio ou "-" = null; link não http = null; dois códigos', () => {
+  const p = { packageAttachment: { packages: [{ trackingNumber: '-', trackingUrl: 'javascript:alert(1)' }, { trackingNumber: '' }] } };
+  assert.equal(notaETransportadora(p).rastreio_codigo, null);
+  assert.equal(notaETransportadora(p).rastreio_link, null);
+  const dois = { packageAttachment: { packages: [{ trackingNumber: 'A' }, { trackingNumber: 'B', trackingUrl: 'https://t.co/B' }] } };
+  assert.equal(notaETransportadora(dois).rastreio_codigo, 'A, B');
+  assert.equal(notaETransportadora(dois).rastreio_link, 'https://t.co/B');
 });
 
 test('coletaDoFaturado: Amazon cancelada vira "cancelado"; cancelado de outra fonte segue como antes', () => {

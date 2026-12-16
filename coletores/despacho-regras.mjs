@@ -223,12 +223,18 @@ export function camposDoPedido(pedido) {
   };
 }
 
-// Nota de saída e transportadora do pedido faturado (OMS). Notas de entrada (devolução, type "Input") ficam de fora;
+// Nota de saída, transportadora e rastreio do pedido faturado (OMS). Notas de entrada (devolução, type "Input") ficam de fora;
 // várias notas de saída viram "n1, n2". Sem courier no pacote, usa a transportadora da logística.
 export function notaETransportadora(pedido) {
   const saida = (pedido?.packageAttachment?.packages ?? []).filter((k) => k?.type !== 'Input');
   const nfs = [...new Set(saida.map((k) => String(k?.invoiceNumber ?? '').trim()).filter(Boolean))];
   const courier = saida.map((k) => String(k?.courier ?? '').trim()).find(Boolean);
   const logistica = (pedido?.shippingData?.logisticsInfo ?? []).map((l) => String(l?.deliveryCompany ?? '').trim()).find(Boolean);
-  return { nf: nfs.length ? nfs.join(', ') : null, transportadora: courier || logistica || null };
+  // Rastreio (código e link do pacote de saída): nasce com a etiqueta/NF, antes da saída; não indica que saiu.
+  const codigos = [...new Set(saida.map((k) => String(k?.trackingNumber ?? '').trim()).filter((c) => c && c !== '-'))];
+  const link = saida.map((k) => String(k?.trackingUrl ?? '').trim()).find((u) => /^https?:\/\//i.test(u)) ?? null;
+  return {
+    nf: nfs.length ? nfs.join(', ') : null, transportadora: courier || logistica || null,
+    rastreio_codigo: codigos.length ? codigos.join(', ') : null, rastreio_link: link,
+  };
 }
