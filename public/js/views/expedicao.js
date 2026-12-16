@@ -51,12 +51,13 @@ export function textoEtiquetaExp(etiqueta, agoraMs, fuso) {
   if (!etiqueta) return '';
   if (etiqueta.problema === 'sem etiqueta') return 'Sem etiqueta';
   if (etiqueta.problema) return 'Etiqueta cancelada';
+  if (etiqueta.emitida) return 'Etiqueta emitida';
   return textoEtiqueta(etiqueta, fuso, agoraMs);
 }
 
 export const apelidoTransportadora = (nome) => (nome ? APELIDOS[nome] ?? nome : '—');
 
-const classeEtiqueta = (e) => (e?.problema ? 'exp-et-problema' : e?.liberada ? 'exp-et-ok' : 'exp-et');
+const classeEtiqueta = (e) => (e?.problema ? 'exp-et-problema' : e?.emitida || e?.liberada ? 'exp-et-ok' : 'exp-et');
 const classeStatus = (l) => (l.status === 'Sem despacho' ? 'exp-st-alerta' : `exp-st-${l.etapa}`);
 
 function linhaHtml(l, agoraMs, fuso) {

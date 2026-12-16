@@ -13,7 +13,29 @@ const ms = (iso) => (iso ? Date.parse(iso) : NaN);
 // Situações que são alerta mesmo dentro do prazo.
 const ALERTAS = new Set(['nao_coletado', 'nao_entregue_agencia', 'magalu_sem_dado']);
 const MAGALU = new Set(['levar_agencia', 'levar_agencia_hoje', 'nao_entregue_agencia', 'magalu_sem_dado']);
-const ETIQUETA_PROBLEMA = { SEM_PACOTE: 'sem etiqueta', LABEL_CANCELLED: 'cancelada' };
+// Etiqueta gerada pelo estoque, pelo estado que o rastreio de cada canal já grava: 'sem' (ainda não gerou),
+// 'emitida' ou 'cancelada'. Raia: 53 Aguardando Coleta / Envio = antes da etiqueta; 5 Em Transporte aparece quando a
+// etiqueta é criada (a coleta vem pelos eventos). Magalu: evento "Etiqueta emitida". Amazon DBA: pacote existe.
+const ETIQUETA_POR_CANAL = {
+  raia: { 50: 'sem', 53: 'sem', 5: 'emitida' }, // 50 Aguardando Etiqueta
+  magalu: { faturado: 'sem', etiqueta: 'emitida' },
+  amazon: { SEM_PACOTE: 'sem', LABEL_CANCELLED: 'cancelada', PENDING_SCHEDULE: 'emitida', PENDING_PICK_UP: 'emitida',
+    PENDING_DROP_OFF: 'emitida', PENDING_CARRIER_SCAN: 'emitida' },
+};
+const DBA = /^MZN-.+_DBA$/;
+
+// Etiqueta do faturado que espera coleta. "Sem etiqueta" só vira problema 1 h depois da nota (o canal leva uns
+// minutos); antes disso, e sem estado conhecido, a Amazon DBA mostra a liberação calculada e os outros nada.
+export function etiquetaDoFaturado(p, agoraMs, fuso) {
+  const dba = DBA.test(String(p.pedido_id ?? ''));
+  const canal = dba ? 'amazon' : p.fonte === 'amazon' ? null : p.fonte; // Amazon sem _DBA: transportadora da loja
+  const estado = ETIQUETA_POR_CANAL[canal]?.[p.ras_estado ?? ''];
+  const cedo = !(ms(p.faturado) <= agoraMs - HORA_MS);
+  if (estado === 'emitida') return { emitida: true };
+  if (estado === 'cancelada') return { problema: 'cancelada' };
+  if (estado === 'sem' && !cedo) return { problema: 'sem etiqueta' };
+  return dba ? etiquetaDoPedido(p, agoraMs, fuso) : null;
+}
 
 function tomDoPrazo(prazo, agoraMs, fuso) {
   const s = situacao(prazo, agoraMs, fuso);
@@ -72,10 +94,8 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
   if (sit === 'nao_entregue_agencia') tom = 'vermelho';
   else if (sit === 'levar_agencia_hoje' && tom === 'neutro') tom = 'amarelo';
 
-  // "Sem etiqueta" logo depois da nota é normal (a Amazon leva uns minutos): só vira problema depois de 1 h.
-  const semEtiquetaCedo = p.ras_estado === 'SEM_PACOTE' && !(ms(p.faturado) <= agoraMs - HORA_MS);
-  const problema = /^MZN-.+_DBA$/.test(String(p.pedido_id ?? '')) && !semEtiquetaCedo ? ETIQUETA_PROBLEMA[p.ras_estado] : undefined;
-  const etiqueta = problema ? { problema } : etiquetaDoPedido(p, agoraMs, fuso);
+  const etiqueta = etiquetaDoFaturado(p, agoraMs, fuso);
+  const problema = etiqueta?.problema;
   const magalu14h = MAGALU.has(sit) && Boolean(p.prazo) && diaLocal(ms(p.prazo), fuso) === diaLocal(agoraMs, fuso);
   return {
     ...base(p), etapa: 'aguardando', status, tom, magalu14h, etiqueta,

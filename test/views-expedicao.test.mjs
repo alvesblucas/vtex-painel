@@ -60,6 +60,12 @@ test('textoEtiquetaExp: liberada, a partir de quando, problema; vazio sem etique
   assert.equal(textoEtiquetaExp({ libera: '2026-12-15T19:00:00.000Z', liberada: false }, AGORA, FUSO), 'Etiqueta hoje às 16:00');
   assert.equal(textoEtiquetaExp({ problema: 'sem etiqueta' }, AGORA, FUSO), 'Sem etiqueta');
   assert.equal(textoEtiquetaExp({ problema: 'cancelada' }, AGORA, FUSO), 'Etiqueta cancelada');
+  assert.equal(textoEtiquetaExp({ emitida: true }, AGORA, FUSO), 'Etiqueta emitida');
+});
+
+test('etiqueta emitida na tabela com a classe de ok', () => {
+  const html = htmlTabela([linha({ etiqueta: { emitida: true } })], AGORA, FUSO);
+  assert.match(html, /<td class="exp-et-ok">Etiqueta emitida<\/td>/);
 });
 
 test('apelidoTransportadora', () => {
