@@ -111,7 +111,8 @@ test('Amazon: Levar à postagem; sem etiqueta e cancelada são alerta', () => {
   assert.deepEqual(sem.etiqueta, { problema: 'sem etiqueta' });
   assert.equal(sem.alerta, true);
   assert.deepEqual(fat({ ...a, ras_estado: 'LABEL_CANCELLED' }).etiqueta, { problema: 'cancelada' });
-  assert.equal(fat({ ...a, ras_estado: 'PENDING_PICK_UP' }).etiqueta.liberada, false);
+  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_PICK_UP' }).etiqueta, { emitida: true });
+  assert.deepEqual(fat({ ...a, ras_estado: 'PENDING_DROP_OFF' }).etiqueta, { emitida: true });
 });
 
 test('faturado sem prazo = Sem despacho, alerta, prazo null', () => {
@@ -215,4 +216,29 @@ test('Amazon "sem etiqueta" só vira alerta 1 h depois da nota (a Amazon leva un
   const velho = fat({ ...a, faturado: '2026-12-15T13:30:00Z' }); // 1h30 antes
   assert.deepEqual(velho.etiqueta, { problema: 'sem etiqueta' });
   assert.equal(velho.alerta, true);
+});
+
+test('Raia: 53 = Sem etiqueta (alerta); 5 sem coleta = Etiqueta emitida', () => {
+  const sem = fat({ ras_estado: '53', prazo: AMANHA_FIM });
+  assert.deepEqual(sem.etiqueta, { problema: 'sem etiqueta' });
+  assert.equal(sem.alerta, true);
+  const emitida = fat({ ras_estado: '5', prazo: AMANHA_FIM });
+  assert.deepEqual(emitida.etiqueta, { emitida: true });
+  assert.equal(emitida.alerta, false);
+  assert.equal(fat({ ras_estado: '6x' }).etiqueta, null);
+  assert.equal(fat({ fonte: null, ras_estado: null }).etiqueta, null);
+});
+
+test('Magalu: faturado = Sem etiqueta; etiqueta = Etiqueta emitida', () => {
+  const m = { pedido_id: 'MGZ-1', marketplace: 'Magalu', fonte: 'magalu', prazo: AMANHA_FIM };
+  assert.deepEqual(fat({ ...m, ras_estado: 'faturado' }, { magaluFresca: true }).etiqueta, { problema: 'sem etiqueta' });
+  assert.deepEqual(fat({ ...m, ras_estado: 'etiqueta' }, { magaluFresca: true }).etiqueta, { emitida: true });
+});
+
+test('sem etiqueta de Raia e Magalu só vira alerta 1 h depois da nota', () => {
+  const raia = fat({ ras_estado: '53', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' });
+  assert.equal(raia.etiqueta, null);
+  assert.equal(raia.alerta, false);
+  const m = { pedido_id: 'MGZ-2', marketplace: 'Magalu', fonte: 'magalu', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' };
+  assert.equal(fat({ ...m, ras_estado: 'faturado' }, { magaluFresca: true }).etiqueta, null);
 });
