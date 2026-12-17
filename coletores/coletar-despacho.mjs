@@ -194,12 +194,15 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     const atualizarNf = completados.map((p) => {
       const { nf, transportadora, rastreio_codigo: codigo, rastreio_link: link } = notaETransportadora(p);
       if (codigo) comRastreio++;
-      return `UPDATE despacho_historico SET nf = ${sqlValor(nf)}, transportadora = ${sqlValor(transportadora)}, rastreio_codigo = ${sqlValor(codigo)}, rastreio_link = ${sqlValor(link)} WHERE pedido_id = ${sqlValor(p.orderId)}`;
+      const [vNf, vTr, vCod, vLink] = [nf, transportadora, codigo, link].map(sqlValor);
+      // Só grava se algo mudou (teto diário de gravações do D1 grátis): a mesma linha é relida a cada rodada.
+      return `UPDATE despacho_historico SET nf = ${vNf}, transportadora = ${vTr}, rastreio_codigo = ${vCod}, rastreio_link = ${vLink} WHERE pedido_id = ${sqlValor(p.orderId)}`
+        + ` AND NOT (nf IS ${vNf} AND transportadora IS ${vTr} AND rastreio_codigo IS ${vCod} AND rastreio_link IS ${vLink})`;
     });
 
     const partes = ['DELETE FROM despacho_aberto'];
     if (linhas.length) partes.push(upsertSql('despacho_aberto', linhas, ['pedido_id']));
-    if (historico.length) partes.push(upsertSql('despacho_historico', historico, ['pedido_id']));
+    if (historico.length) partes.push(upsertSql('despacho_historico', historico, ['pedido_id'], { semComparar: [] }));
     partes.push(...atualizarNf);
     await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
 

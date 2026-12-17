@@ -7,7 +7,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
+import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { abrir, pastaTemporaria } from './coletar-travados.mjs';
@@ -215,7 +215,7 @@ export async function rodarBisturiExpress({ agoraMs, segredos = [], orcamentoMs 
 
     // 5) Grava numa aplicação só, com a limpeza.
     const partes = [];
-    if (linhas.size) partes.push(upsertSql('rastreio', [...linhas.values()].map(ordenada), ['pedido_id']));
+    if (linhas.size) partes.push(upsertComCarimboSql('rastreio', [...linhas.values()].map(ordenada), 'pedido_id', 'consultado'));
     if (novosVistos.length) {
       partes.push(upsertSql('be_vistos', novosVistos.map((pedido_id) => ({ pedido_id, criado: quando })), ['pedido_id']));
     }

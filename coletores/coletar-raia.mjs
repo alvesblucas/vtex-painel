@@ -6,7 +6,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
+import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarRaia } from './raia.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
@@ -100,7 +100,7 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
 
     // 4) Grava numa aplicação só, com a limpeza das linhas da Raia (não depende do coletor da Intelipost).
     const partes = [];
-    if (linhas.length) partes.push(upsertSql('rastreio', linhas, ['pedido_id']));
+    if (linhas.length) partes.push(upsertComCarimboSql('rastreio', linhas, 'pedido_id', 'consultado'));
     partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
     partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);
     await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);

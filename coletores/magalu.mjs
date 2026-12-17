@@ -10,7 +10,11 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const DESCONECTADA = 'Magalu desconectada: a responsável legal precisa autorizar de novo (ver README)';
 
-export function criarMagalu({ clientId, clientSecret, lerRefresh, gravarRefresh, base = BASE, fetch: f = globalThis.fetch, esperar = dormir, relogio = Date.now }) {
+export const SEM_GRAVACAO = 'Magalu: o banco não aceitou gravação agora (limite do dia?); token NÃO renovado, a conexão continua valendo';
+
+// testarGravacao (opcional): confere que o D1 aceita gravar ANTES de renovar. O refresh gira a cada uso; renovar sem
+// conseguir gravar o novo desconecta a Magalu (aconteceu em 16/12 com o teto diário do D1 estourado).
+export function criarMagalu({ clientId, clientSecret, lerRefresh, gravarRefresh, testarGravacao = null, base = BASE, fetch: f = globalThis.fetch, esperar = dormir, relogio = Date.now }) {
   for (const [nome, v] of [['MAGALU_CLIENT_ID', clientId], ['MAGALU_CLIENT_SECRET', clientSecret]]) {
     if (!String(v ?? '').trim()) throw new Error(`${nome} vazia`);
   }
@@ -88,6 +92,13 @@ export function criarMagalu({ clientId, clientSecret, lerRefresh, gravarRefresh,
     async entrar() {
       const refresh = await lerRefresh();
       if (!String(refresh ?? '').trim()) throw desconectada();
+      if (testarGravacao) {
+        try {
+          await testarGravacao();
+        } catch {
+          throw new Error(SEM_GRAVACAO);
+        }
+      }
       const j = await renovar(refresh);
       try {
         await gravarRefresh(j.refresh_token);

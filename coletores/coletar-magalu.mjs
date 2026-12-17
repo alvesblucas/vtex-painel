@@ -7,7 +7,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
+import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarMagalu } from './magalu.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
@@ -110,7 +110,7 @@ export async function rodarMagalu({ agoraMs, segredos = [], orcamentoMs = 60_000
 
     // 4) Grava numa aplicação só, com a limpeza das linhas da Magalu.
     const partes = [];
-    if (linhas.length) partes.push(upsertSql('rastreio', linhas, ['pedido_id']));
+    if (linhas.length) partes.push(upsertComCarimboSql('rastreio', linhas, 'pedido_id', 'consultado'));
     partes.push(`DELETE FROM rastreio WHERE fonte = 'magalu' AND finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
     partes.push(`DELETE FROM rastreio WHERE fonte = 'magalu' AND finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);
     await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
@@ -155,6 +155,10 @@ async function principal() {
           clientSecret: env.MAGALU_CLIENT_SECRET,
           // O refresh vai e volta do D1 sempre por parâmetro: nunca no texto do SQL nem em log.
           lerRefresh: async () => (await d1.consulta('SELECT valor FROM credenciais WHERE nome = ?', [REFRESH]))[0]?.valor ?? null,
+          // Gravação de teste na própria linha do refresh (sem mudar nada): falha se o D1 recusar gravar.
+          testarGravacao: async () => {
+            await d1.consulta('UPDATE credenciais SET atualizado = atualizado WHERE nome = ?', [REFRESH]);
+          },
           gravarRefresh: async (valor) => {
             await d1.consulta('INSERT INTO credenciais (nome, valor, atualizado) VALUES (?, ?, ?) ON CONFLICT(nome) DO UPDATE SET valor = excluded.valor, atualizado = excluded.atualizado', [REFRESH, valor, new Date().toISOString()]);
           },
