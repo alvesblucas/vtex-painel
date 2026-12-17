@@ -23,7 +23,10 @@ function ident(nome) {
   return nome;
 }
 
-export function upsertSql(tabela, linhas, chave) {
+// `semComparar` (opcional): com ele, linha que já existe só é regravada se alguma coluna fora da chave e fora dessa
+// lista mudou. Linha igual não conta gravação no D1 (o plano grátis tem teto diário de linhas gravadas, e cada
+// índice da tabela conta mais uma). Ex.: ['atualizado'] para não regravar só por causa do carimbo de hora.
+export function upsertSql(tabela, linhas, chave, { semComparar = null } = {}) {
   if (!linhas.length) return '';
   ident(tabela);
   const colunas = Object.keys(linhas[0]).map(ident);
@@ -35,8 +38,13 @@ export function upsertSql(tabela, linhas, chave) {
     }
   }
   const atualizar = colunas.filter((c) => !chave.includes(c));
-  const conflito = atualizar.length
-    ? `DO UPDATE SET ${atualizar.map((c) => `${c}=excluded.${c}`).join(', ')}`
+  (semComparar ?? []).forEach(ident);
+  const comparar = semComparar ? atualizar.filter((c) => !semComparar.includes(c)) : null;
+  const soSeMudou = comparar
+    ? ` WHERE NOT (${comparar.map((c) => `${tabela}.${c} IS excluded.${c}`).join(' AND ')})`
+    : '';
+  const conflito = atualizar.length && (!comparar || comparar.length)
+    ? `DO UPDATE SET ${atualizar.map((c) => `${c}=excluded.${c}`).join(', ')}${soSeMudou}`
     : 'DO NOTHING';
   const instrucoes = [];
   const fechar = (valores) =>
@@ -57,6 +65,33 @@ export function upsertSql(tabela, linhas, chave) {
   }
   if (atual.length) fechar(atual);
   return instrucoes.join(';\n');
+}
+
+// Carimba uma coluna (ex.: `consultado`) nas linhas dadas, em blocos de 500. Usado junto com o upsert `semComparar`:
+// a linha que não mudou ganha só o carimbo, uma gravação, em vez de regravar a linha inteira e os índices.
+export function carimbarSql(tabela, coluna, valor, chave, ids) {
+  ident(tabela);
+  ident(coluna);
+  ident(chave);
+  const partes = [];
+  for (let i = 0; i < ids.length; i += 500) {
+    partes.push(`UPDATE ${tabela} SET ${coluna} = ${sqlValor(valor)} WHERE ${coluna} IS NOT ${sqlValor(valor)} AND ${chave} IN (${ids.slice(i, i + 500).map(sqlValor).join(', ')})`);
+  }
+  return partes.join(';\n');
+}
+
+// Upsert que só regrava a linha que mudou (fora `carimbo` e `atualizado`) e depois põe em cada linha o próprio
+// valor de `carimbo` (ex.: hora da consulta, que a tela mostra e as filas usam). Linhas sem mudança custam 1 gravação.
+export function upsertComCarimboSql(tabela, linhas, chave, carimbo) {
+  if (!linhas.length) return '';
+  const partes = [upsertSql(tabela, linhas, [chave], { semComparar: [carimbo, 'atualizado'].filter((c) => c in linhas[0]) })];
+  const porValor = new Map();
+  for (const l of linhas) {
+    if (l[carimbo] == null) continue;
+    porValor.set(l[carimbo], [...(porValor.get(l[carimbo]) ?? []), l[chave]]);
+  }
+  for (const [valor, ids] of porValor) partes.push(carimbarSql(tabela, carimbo, valor, chave, ids));
+  return partes.filter(Boolean).join(';\n');
 }
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -6,7 +6,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
+import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
 import { criarIntelipost } from './intelipost.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
@@ -133,7 +133,7 @@ export async function rodarRastreio({ agoraMs, segredos = [], orcamentoMs = 30_0
     // 3) Grava tudo numa aplicação só, com a limpeza.
     const partes = [];
     if (soConsultado.length) partes.push(`UPDATE rastreio SET consultado = ${sqlValor(quando)} WHERE pedido_id IN (${soConsultado.map(sqlValor).join(', ')})`);
-    if (gravar.size) partes.push(upsertSql('rastreio', [...gravar.values()].map(linhaCompleta), ['pedido_id']));
+    if (gravar.size) partes.push(upsertComCarimboSql('rastreio', [...gravar.values()].map(linhaCompleta), 'pedido_id', 'consultado'));
     if (novosIgnorados.length) partes.push(upsertSql('rastreio_ignorados', novosIgnorados.map((id) => ({ pedido_id: id, criado: quando })), ['pedido_id']));
     partes.push(`DELETE FROM rastreio WHERE finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
     partes.push(`DELETE FROM rastreio WHERE finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);

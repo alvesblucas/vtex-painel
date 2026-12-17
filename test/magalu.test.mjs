@@ -121,3 +121,24 @@ test('entregas com orçamento esgotado devolve o parcial', async () => {
   await magalu.entrar();
   await assert.rejects(magalu.entregas({ desdeIso: '2026-11-21T00:00:00Z', prazoMs: 1500 }), (e) => e.esgotado === true && e.parcial.length === 1);
 });
+
+test('entrar: banco sem gravação para ANTES de renovar o token (conexão preservada)', async () => {
+  const { SEM_GRAVACAO } = await import('../coletores/magalu.mjs');
+  const chamadas = [];
+  const ordem = [];
+  const base = {
+    clientId: 'SEGREDO-CLIENT-ID', clientSecret: 'SEGREDO-CLIENT-SECRET',
+    lerRefresh: async () => 'r1',
+    gravarRefresh: async () => { ordem.push('gravarRefresh'); },
+    fetch: async (url) => { chamadas.push(url); return TOKEN(); },
+  };
+  const falha = criarMagalu({ ...base, testarGravacao: async () => { ordem.push('teste'); throw new Error('D1 HTTP 400: too many rows written'); } });
+  await assert.rejects(falha.entrar(), (e) => e.message === SEM_GRAVACAO && !e.desconectada);
+  assert.deepEqual(ordem, ['teste']);
+  assert.equal(chamadas.length, 0);
+
+  const ok = criarMagalu({ ...base, testarGravacao: async () => { ordem.push('teste-ok'); } });
+  await ok.entrar();
+  assert.deepEqual(ordem, ['teste', 'teste-ok', 'gravarRefresh']);
+  assert.equal(chamadas.length, 1);
+});

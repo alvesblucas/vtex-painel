@@ -175,24 +175,42 @@ function sqlDoDia(linhas) {
   return `${partes.join(';\n')};\n`;
 }
 
+const mesmoValor = (a, b) => (a ?? null) === (b ?? null);
+const mesmasColunas = (novo, antigo, ignorar = []) =>
+  Object.keys(novo).every((k) => ignorar.includes(k) || mesmoValor(novo[k], antigo[k]));
+
+// Pedido igual ao que já está no D1 (fora o carimbo `atualizado`), itens inclusive: não precisa regravar.
+// A janela de 15 dias roda várias vezes por dia e quase tudo nela já está gravado igual; regravar tudo
+// estourava o teto diário de gravações do D1 grátis (pedido + itens + índices a cada rodada).
+export function pedidoIgual(linha, antigo, itensAntigos = []) {
+  if (!antigo || !mesmasColunas(linha.pedido, antigo, ['atualizado'])) return false;
+  if (linha.itens.length !== itensAntigos.length) return false;
+  const porSku = new Map(itensAntigos.map((i) => [String(i.sku), i]));
+  return linha.itens.every((i) => porSku.has(i.sku) && mesmasColunas(i, porSku.get(i.sku)));
+}
+
 async function coletarDia(dia, deps) {
   const { vtex, d1, cfg, aplicar, agora, log } = deps;
   const de = inicioDoDia(dia, cfg.fusoHoras);
   const lista = await listarPedidos(vtex, de, de + DIA_MS, {}, dia);
   const abertos = await abrirPedidos(lista, deps);
-  const existentes = new Map(
-    (await d1.consulta('SELECT id, cliente_tipo FROM pedidos WHERE dia = ?', [dia])).map((r) => [r.id, r.cliente_tipo]),
-  );
+  const existentes = new Map((await d1.consulta('SELECT * FROM pedidos WHERE dia = ?', [dia])).map((r) => [r.id, r]));
+  const itensAntes = new Map();
+  for (const i of await d1.consulta('SELECT i.* FROM itens i JOIN pedidos p ON p.id = i.pedido_id WHERE p.dia = ?', [dia])) {
+    itensAntes.set(i.pedido_id, [...(itensAntes.get(i.pedido_id) ?? []), i]);
+  }
   const quando = agora();
   const linhas = [];
+  let itens = 0;
   for (const p of abertos) {
-    const tipo = await classificar(p, existentes.get(p.orderId) ?? null, deps);
-    linhas.push(linhasDoPedido(p, cfg, tipo, quando));
+    const tipo = await classificar(p, existentes.get(p.orderId)?.cliente_tipo ?? null, deps);
+    const linha = linhasDoPedido(p, cfg, tipo, quando);
+    itens += linha.itens.length;
+    if (!pedidoIgual(linha, existentes.get(p.orderId), itensAntes.get(p.orderId))) linhas.push(linha);
   }
   if (linhas.length) await aplicar(sqlDoDia(linhas));
-  const itens = linhas.reduce((n, l) => n + l.itens.length, 0);
-  log(`${dia}: ${lista.length} na listagem, ${linhas.length} gravados, ${itens} itens`);
-  return { pedidos: linhas.length, itens };
+  log(`${dia}: ${lista.length} na listagem, ${abertos.length} conferidos, ${linhas.length} gravados (mudaram), ${itens} itens`);
+  return { pedidos: abertos.length, gravados: linhas.length, itens };
 }
 
 // quando/ok/erro = última tentativa; ultimo_ok = última coleta boa, que uma falha não apaga
@@ -226,13 +244,15 @@ export async function coletarDias(dias, deps, { fonte = 'pedidos' } = {}) {
   const errosAntes = d.contador.erros;
   const naoAbertosAntes = d.contador.naoAbertos;
   const total = { pedidos: 0, itens: 0 };
+  let gravados = 0;
   for (const dia of dias) {
     const r = await coletarDia(dia, d);
     total.pedidos += r.pedidos;
     total.itens += r.itens;
+    gravados += r.gravados;
   }
   // Valores da barra de filtros: só os dias recém-gravados (poucas leituras; grava só valor novo ou dia mais recente).
-  if (total.pedidos > 0) {
+  if (gravados > 0) {
     const ordem = [...dias].sort();
     await d.aplicar(sqlAtualizarOpcoes(ordem[0], ordem.at(-1)));
   }

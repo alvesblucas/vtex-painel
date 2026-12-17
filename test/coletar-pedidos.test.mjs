@@ -470,3 +470,46 @@ test('coletarDias: atualiza as opções da barra só com os dias coletados', asy
   assert.ok(linhas.every((l) => l.ultimo_dia === '2026-11-12'));
   for (const lista of ['origem', 'pagamento', 'entrega', 'marca']) assert.ok(linhas.some((l) => l.lista === lista), lista);
 });
+
+test('coletarDias: só regrava o pedido que mudou (status ou itens); igual não gera SQL do dia', async () => {
+  const a = pedido('1000000000001-01', '2026-11-12T13:00:00.000Z');
+  const b = pedido('1000000000002-01', '2026-11-12T15:00:00.000Z');
+  const vtex = vtexFalso([a, b]);
+  const { db, deps, sqls } = await montar(vtex);
+  await coletarDias(['2026-11-12'], deps);
+  const antes = (await db.prepare("SELECT atualizado FROM pedidos WHERE id = '1000000000002-01'").first()).atualizado;
+  const itensB = (await db.prepare("SELECT COUNT(*) AS n FROM itens WHERE pedido_id = '1000000000002-01'").first()).n;
+
+  // Nada mudou: nenhuma gravação de pedidos/itens nem das opções.
+  sqls.length = 0;
+  const r = await coletarDias(['2026-11-12'], { ...deps, agora: () => '2026-11-14T12:00:00.000Z' });
+  assert.equal(r.pedidos, 2);
+  assert.ok(!sqls.some((s) => /pedidos|itens|opcoes/.test(s)), sqls.join('\n'));
+
+  // a foi cancelado e b ganhou um item a mais: os dois regravados; c novo entra.
+  a.status = 'canceled';
+  b.items = [...b.items, { ...b.items[0], id: '999', quantity: 1 }];
+  const c = pedido('1000000000003-01', '2026-11-12T16:00:00.000Z');
+  sqls.length = 0;
+  await coletarDias(['2026-11-12'], { ...deps, vtex: vtexFalso([a, b, c]), agora: () => '2026-11-15T12:00:00.000Z' });
+  assert.equal(await contar(db, 'pedidos'), 3);
+  assert.equal((await db.prepare("SELECT cancelado FROM pedidos WHERE id = '1000000000001-01'").first()).cancelado, 1);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM itens WHERE pedido_id = '1000000000002-01'").first()).n, itensB + 1);
+  assert.notEqual((await db.prepare("SELECT atualizado FROM pedidos WHERE id = '1000000000002-01'").first()).atualizado, antes);
+
+  // Rodada seguinte sem mudança não grava.
+  sqls.length = 0;
+  await coletarDias(['2026-11-12'], { ...deps, vtex: vtexFalso([a, b, c]), agora: () => '2026-11-16T12:00:00.000Z' });
+  assert.ok(!sqls.some((s) => /pedidos|itens/.test(s)));
+});
+
+test('pedidoIgual: NULL e ausência iguais; carimbo ignorado; item diferente muda', async () => {
+  const { pedidoIgual } = await import('../coletores/coletar-pedidos.mjs');
+  const linha = { pedido: { id: 'x', uf: null, valor: 10, atualizado: 't2' }, itens: [{ pedido_id: 'x', sku: '1', qtd: 1 }] };
+  assert.equal(pedidoIgual(linha, { id: 'x', uf: null, valor: 10, atualizado: 't1' }, [{ pedido_id: 'x', sku: '1', qtd: 1 }]), true);
+  assert.equal(pedidoIgual(linha, { id: 'x', valor: 10 }, [{ pedido_id: 'x', sku: '1', qtd: 1 }]), true);
+  assert.equal(pedidoIgual(linha, { id: 'x', uf: 'SP', valor: 10 }, [{ pedido_id: 'x', sku: '1', qtd: 1 }]), false);
+  assert.equal(pedidoIgual(linha, { id: 'x', uf: null, valor: 10 }, [{ pedido_id: 'x', sku: '1', qtd: 2 }]), false);
+  assert.equal(pedidoIgual(linha, { id: 'x', uf: null, valor: 10 }, []), false);
+  assert.equal(pedidoIgual(linha, undefined, []), false);
+});
