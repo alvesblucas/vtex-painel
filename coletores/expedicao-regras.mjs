@@ -2,7 +2,7 @@
 // despachado hoje). Só traduz o que o painel já calcula em despacho-regras.mjs (prazo, coleta, etiqueta, Magalu,
 // Bisturi Express); nenhuma regra nova de prazo ou coleta. Diferente da aba Marketplaces, o faturado que ainda não
 // saiu NÃO some depois do dia do prazo.
-import { situacao, coletaDoFaturado, etiquetaDoPedido } from './despacho-regras.mjs';
+import { situacao, coletaDoFaturado, etiquetaDoPedido, AGUARDA_LIBERACAO } from './despacho-regras.mjs';
 
 export const ETAPAS = ['a_faturar', 'aguardando', 'despachado'];
 
@@ -61,6 +61,13 @@ const base = (p) => ({
 });
 
 export function linhaDoAberto(p, agoraMs, fuso) {
+  // Canal ainda não liberou: cinza, sem prazo, sem alerta e fora das contagens (o estoque só fica sabendo).
+  if (AGUARDA_LIBERACAO.has(p.status)) {
+    return {
+      ...base(p), nf: null, transportadora: null, rastreio: null, prazo: null, etapa: 'a_faturar', liberacao: true,
+      status: 'Aguardando liberação', tom: 'neutro', alerta: false, desde: { tipo: 'entrou', em: p.compra }, etiqueta: null,
+    };
+  }
   const tom = tomDoPrazo(p.prazo, agoraMs, fuso);
   return {
     ...base(p), nf: null, transportadora: null, rastreio: null, etapa: 'a_faturar', status: 'A faturar', tom,
@@ -119,10 +126,10 @@ export function linhaDoFaturado(p, agoraMs, fuso, opcoes = {}) {
 const PESO_TOM = { vermelho: 0, amarelo: 1, neutro: 2 };
 const PESO_ETAPA = { cancelado: 3, despachado: 4 };
 
-// Vermelhos, amarelos, demais (cada grupo por prazo, sem prazo primeiro); cancelados; despachados por último, mais
+// Vermelhos, amarelos, demais (cada grupo por prazo, sem prazo primeiro); aguardando liberação; cancelados; despachados por último, mais
 // recente antes.
 export function ordenar(linhas) {
-  const peso = (l) => PESO_ETAPA[l.etapa] ?? PESO_TOM[l.tom];
+  const peso = (l) => (l.liberacao ? 2.5 : PESO_ETAPA[l.etapa] ?? PESO_TOM[l.tom]);
   const prazo = (l) => (l.prazo ? ms(l.prazo) : -Infinity);
   return [...linhas].sort((a, b) => peso(a) - peso(b)
     || (peso(a) === 4 ? ms(b.desde.em) - ms(a.desde.em) : prazo(a) - prazo(b))
@@ -132,7 +139,7 @@ export function ordenar(linhas) {
 export function contarEtapas(linhas) {
   const c = { pendentes: 0, a_faturar: 0, aguardando: 0, despachado: 0, alertas: 0 };
   for (const l of linhas) {
-    if (l.etapa === 'cancelado') continue;
+    if (l.etapa === 'cancelado' || l.liberacao) continue;
     c[l.etapa]++;
     if (l.etapa !== 'despachado') c.pendentes++;
     if (l.alerta) c.alertas++;

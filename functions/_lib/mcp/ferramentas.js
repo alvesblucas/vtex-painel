@@ -145,7 +145,7 @@ export const ferramentas = {
   },
 
   prazo_despacho: {
-    description: 'Prazo de despacho de pedidos de marketplace: lista com a situação (atrasado, hoje, amanha, no_prazo, sem_regra; '
+    description: 'Prazo de despacho de pedidos de marketplace: lista com a situação (atrasado, hoje, amanha, no_prazo, sem_regra, aguardando_liberacao = canal ainda não liberou o pedido, sem prazo; '
       + 'faturado = aguardando coleta, faturado_atrasado = faturado depois do prazo; faturados aparecem até o fim do dia do prazo) e a contagem, '
       + 'mais o histórico por marketplace no período (mediana de horas até faturar, % faturado nas últimas 2 h do prazo, % atrasado). '
       + `Só para quem tem a aba Pedidos. Período do histórico: de/ate opcionais, máximo ${MAX_DIAS_DESPACHO} dias (padrão: 30 dias até ontem).`

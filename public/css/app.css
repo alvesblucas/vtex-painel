@@ -918,7 +918,8 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 .exp-tabela th { text-align: left; padding: 8px 10px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--rule); }
 .exp-tabela td { padding: 8px 10px; font-size: 14px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .exp-tabela tr.exp-vermelho td { background: rgba(248, 113, 113, .07); }
-.exp-tabela tr.exp-cancelado td { opacity: .55; }
+.exp-tabela tr.exp-cancelado td, .exp-tabela tr.exp-liberacao td { opacity: .55; }
+.exp-st-liberacao { color: var(--muted); background: var(--hover); }
 .exp-st-cancelado { color: var(--muted); background: var(--hover); text-decoration: line-through; }
 .exp-pedido { font-weight: 600; }
 .exp-st { display: inline-block; padding: 2px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; background: var(--raised); color: var(--text-2); }

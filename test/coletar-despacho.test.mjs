@@ -470,3 +470,23 @@ test('completar: sem NF vem antes do rastreio; rastreio só nos faturados dos ú
   assert.equal(linhas.find((l) => l.pedido_id === semNf).nf, `N${semNf}`);
   assert.equal(linhas.find((l) => l.pedido_id === velho).nf, 'N');
 });
+
+test('aguardando liberação do canal: sem prazo e sem caso novo; liberado tarde conta da liberação', async () => {
+  // Panvel 21/12: "Aguardando autorização para despachar", criado há dias, sem authorizedDate.
+  const preso = pedido('PVL-1', 'AAA', '2026-12-01T12:00:00.000Z', { status: 'waiting-ffmt-authorization' });
+  // Liberado dois dias depois de criado (seg 07/12 10:00 local): prazo de 1 dia útil a partir daí.
+  const tarde = pedido('PVL-2', 'AAA', '2026-12-03T12:00:00.000Z', { authorizedDate: '2026-12-07T13:00:00.000Z' });
+  // Autorização normal (minutos depois): prazo da compra, como antes.
+  const normal = pedido('PVL-3', 'AAA', '2026-12-07T12:00:00.000Z', { authorizedDate: '2026-12-07T12:04:00.000Z' });
+  const { db, deps } = await montar(vtexFalso({ abertos: [preso, tarde, normal] }));
+  const r = await rodar(deps);
+  const [l1, l2, l3] = await todas(db, 'despacho_aberto');
+  assert.equal(l1.prazo, null);
+  assert.equal(l1.prazo_fonte, 'liberacao');
+  assert.equal(l1.status, 'waiting-ffmt-authorization');
+  assert.equal(l1.compra, '2026-12-01T12:00:00.000Z');
+  assert.equal(l2.prazo, '2026-12-09T02:59:59.000Z');
+  assert.equal(l2.compra, '2026-12-03T12:00:00.000Z');
+  assert.equal(l3.prazo, '2026-12-09T02:59:59.000Z');
+  assert.ok(!r.novos.some((n) => n.pedido_id === 'PVL-1' || n.pedido_id === 'PVL-2'));
+});

@@ -165,6 +165,20 @@ export function coletaDoFaturado(p, agoraMs, fusoHoras, { magaluFresca: fresca =
   return { situacao: situacaoFaturado(p.prazo, p.faturado), visivel };
 }
 
+// Pedido que o canal ainda não liberou para despachar (VTEX "Aguardando autorização para despachar"; Panvel sem
+// pagamento confirmado, 21/12): a loja não pode faturar, então não tem prazo nem alerta até a liberação.
+export const AGUARDA_LIBERACAO = new Set(['waiting-ffmt-authorization']);
+// Liberação tardia: autorização mais de 1 h depois da criação (normal é 0-8 min) passa a ser o início do prazo.
+export const LIBERACAO_TARDIA_MS = HORA_MS;
+export function inicioDoPrazo(compraIso, autorizadoIso) {
+  const a = paraMs(autorizadoIso);
+  const c = paraMs(compraIso);
+  return !Number.isNaN(a) && !Number.isNaN(c) && a - c > LIBERACAO_TARDIA_MS ? autorizadoIso : compraIso;
+}
+export function situacaoDoAberto(p, agoraMs, fusoHoras) {
+  return AGUARDA_LIBERACAO.has(p?.status) ? 'aguardando_liberacao' : situacao(p?.prazo, agoraMs, fusoHoras);
+}
+
 export function situacao(prazoIso, agoraMs, fusoHoras) {
   const prazo = paraMs(prazoIso);
   if (Number.isNaN(prazo)) return 'sem_regra';
@@ -219,6 +233,7 @@ export function camposDoPedido(pedido) {
     compraMarketplace: isoOuNull(campoCustomApps(pedido, 'marketplaceCreationDate')),
     prazoMarketplace: isoOuNull(campoCustomApps(pedido, 'marketplaceLatestShipDate')),
     status: pedido?.status,
+    autorizado: isoOuNull(pedido?.authorizedDate),
     faturado: isoOuNull(pedido?.invoicedDate),
   };
 }
