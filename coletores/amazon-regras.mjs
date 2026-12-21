@@ -38,6 +38,7 @@ const POR_STATUS = { PENDING: 'aguardando', IN_TRANSIT: 'transito', SHIPPED: 'tr
 // SHIPPED sem detalhe: pedido sem DBA (transportadora da loja); a hora é a da confirmação do envio na Amazon.
 const ACABOU_DE_COLETAR = new Set(['PICKED_UP', 'DROPPED_OFF', 'SHIPPED']);
 const HISTORICO_MAX = 20;
+const SELLER_CENTRAL = 'https://sellercentral.amazon.com.br/orders-v3/order/';
 
 export function situacaoDoPacote(pacote) {
   const s = pacote?.packageStatus ?? {};
@@ -92,6 +93,10 @@ export function linhaDaAmazon(order, base, anterior, agoraIso) {
   const previsao = order?.fulfillment?.deliverByWindow?.latestDateTime ?? null;
   const carrier = pacote?.carrier;
   const metodo = pacote ? [pacote.shippingService, pacote.trackingNumber].filter(Boolean).join(' · ') || null : null;
+  // Código de rastreio: os trackingNumber distintos de todos os pacotes. Link: o pedido na Seller Central (a Amazon
+  // não tem página pública de rastreio para os pacotes DBA; logado, o pedido mostra o rastreio).
+  const codigos = [...new Set((order?.packages ?? []).map((p) => p?.trackingNumber).filter(Boolean))];
+  const link = order?.orderId ? `${SELLER_CENTRAL}${encodeURIComponent(order.orderId)}` : null;
 
   return linhaCompleta({
     pedido_id: base.pedido_id,
@@ -109,7 +114,8 @@ export function linhaDaAmazon(order, base, anterior, agoraIso) {
     previsao,
     previsao_original: anterior?.previsao_original ?? previsao,
     entregue_em,
-    link: null,
+    link,
+    codigo: codigos.length ? codigos.join(', ') : null,
     comprovante: null,
     historico: JSON.stringify(historico),
     encontrado: 1,
