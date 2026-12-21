@@ -357,7 +357,7 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
 - **Modo TV:** botão na sub-aba ou `tv=1` no endereço. Esconde menu e filtros, aumenta a letra
   e passa 15 pedidos por página a cada 15 s. Sai com Esc ou com o botão. A tela cheia só abre pelo botão (o
   navegador exige um clique).
-- **Dados:** `/api/pedidos/expedicao` (aba `pedidos`). A tela recarrega sozinha a cada 5 min.
+- **Dados:** `/api/pedidos/expedicao` (aba `pedidos`). A tela confere a cada 1 min se houve coleta nova (`?desde=`, 1 linha lida) e só então relê a lista; relê de qualquer jeito a cada 5 min.
 - **NF e transportadora:** o coletor de despacho grava os dois em `despacho_historico` (migração 0015). Cada rodada
   também completa até 100 faturados dos últimos 15 dias ainda sem NF, primeiro os que ainda não saíram (v0.20.2). Log: `…, N NF completadas`.
 - **Rastreio (v0.22.0, migração 0016):** código (`trackingNumber`, distintos, ", ") e link (`trackingUrl` http/https) do

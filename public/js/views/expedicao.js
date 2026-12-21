@@ -7,7 +7,8 @@ import { lerHash, montarHash } from '../estado.js';
 import { textoEtiqueta, rotuloAtualizado } from './pedidos.js';
 
 export const CABECALHO = ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Rastreio', 'Desde', 'Prazo de envio'];
-export const RECARGA_MS = 300_000;
+export const RECARGA_MS = 300_000; // relê a lista inteira no máximo a cada 5 min (prazos recalculados)
+export const CONFERE_MS = 60_000; // a cada 1 min pergunta se houve coleta nova (1 linha lida no banco)
 const QUADROS = [['pendentes', 'Pendentes'], ['a_faturar', 'A faturar'], ['aguardando', 'Aguardando coleta'], ['despachado', 'Despachados hoje']];
 const APELIDOS = { ECTBR: 'Correios' };
 
@@ -230,13 +231,18 @@ export function montar(el, ctx, fuso) {
   e('tv').addEventListener('click', () => (tv ? sairTv() : entrarTv({ telaCheia: true })));
   if (modoTvDaUrl(window.location.hash)) entrarTv({ telaCheia: false }); // tela cheia exige um clique
 
-  const carregar = () => ctx.api('/api/pedidos/expedicao');
+  let lidoEm = Date.now();
+  const carregar = async () => { const d = await ctx.api('/api/pedidos/expedicao'); lidoEm = Date.now(); return d; };
   const timer = setInterval(async () => {
     if (!ctx.vivo()) { clearInterval(timer); sairTv(); return; }
     try {
-      const d = await carregar();
+      const desde = Date.now() - lidoEm < RECARGA_MS && dados?.atualizado
+        ? `?desde=${encodeURIComponent(dados.atualizado)}` : '';
+      const d = await ctx.api(`/api/pedidos/expedicao${desde}`);
+      if (d?.mudou === false) { if (ctx.vivo()) pintar(); return; }
+      lidoEm = Date.now();
       if (ctx.vivo()) { dados = d; pintar(); }
     } catch { /* mantém a última lista; tenta de novo na próxima */ }
-  }, RECARGA_MS);
+  }, CONFERE_MS);
   return bloco(e('lista'), ctx, { carregar, pintar: (d) => { dados = d; pintar(); } });
 }

@@ -11,9 +11,9 @@ const DIA = 24 * HORA;
 const iso = (ms) => new Date(ms).toISOString();
 const diaLocal = (ms) => new Date(ms - 3 * HORA).toISOString().slice(0, 10);
 
-async function pedir(db, email = 'gestao@exemplo.com') {
+async function pedir(db, email = 'gestao@exemplo.com', busca = '') {
   const ctx = {
-    request: new Request(`${L}/api/pedidos/expedicao`),
+    request: new Request(`${L}/api/pedidos/expedicao${busca}`),
     env: { DB: db, DEV_EMAIL: email, SUPER_ADMIN: 'chefe@exemplo.com' },
     data: {}, params: {}, waitUntil: () => {},
   };
@@ -122,4 +122,19 @@ test('faturado Amazon leva o código e o link do rastreio do canal', async () =>
   const { corpo } = await pedir(db);
   const l = corpo.linhas.find((x) => x.pedido_id === 'MZN-1_DBA');
   assert.deepEqual(l.rastreio, { codigo: 'TBR1', link: 'https://sellercentral.amazon.com.br/orders-v3/order/1' });
+});
+
+test('?desde igual à última coleta responde só mudou:false; diferente devolve a lista', async () => {
+  const db = await banco();
+  await aberto(db, 'A-1', Date.now() + 5 * HORA);
+  const igual = await pedir(db, undefined, '?desde=' + encodeURIComponent('2026-03-08T03:00:00.000Z'));
+  assert.equal(igual.status, 200);
+  assert.deepEqual(igual.corpo, { mudou: false, atualizado: '2026-03-08T03:00:00.000Z' });
+  const outro = await pedir(db, undefined, '?desde=2026-03-08T02:55:00.000Z');
+  assert.equal(outro.corpo.linhas.length, 1);
+  assert.equal(outro.corpo.atualizado, '2026-03-08T03:00:00.000Z');
+});
+
+test('?desde sem permissão continua 403', async () => {
+  assert.equal((await pedir(await banco(), 'mkt@exemplo.com', '?desde=x')).status, 403);
 });
