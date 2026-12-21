@@ -6,7 +6,7 @@ import { bloco } from './comum.js';
 import { lerHash, montarHash } from '../estado.js';
 import { textoEtiqueta, rotuloAtualizado } from './pedidos.js';
 
-export const CABECALHO = ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Desde', 'Prazo de envio'];
+export const CABECALHO = ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Rastreio', 'Desde', 'Prazo de envio'];
 export const RECARGA_MS = 300_000;
 const QUADROS = [['pendentes', 'Pendentes'], ['a_faturar', 'A faturar'], ['aguardando', 'Aguardando coleta'], ['despachado', 'Despachados hoje']];
 const APELIDOS = { ECTBR: 'Correios' };
@@ -60,7 +60,15 @@ export const apelidoTransportadora = (nome) => (nome ? APELIDOS[nome] ?? nome : 
 const classeEtiqueta = (e) => (e?.problema ? 'exp-et-problema' : e?.emitida || e?.liberada ? 'exp-et-ok' : 'exp-et');
 const classeStatus = (l) => (l.status === 'Sem despacho' ? 'exp-st-alerta' : `exp-st-${l.etapa}`);
 
-function linhaHtml(l, agoraMs, fuso) {
+// Rastreio: no PC o código (ou "Ver rastreio", sem código) abre o link em outra aba; na TV só o código. O link já
+// chega só http(s) (expedicao-regras.mjs) e vai escapado no atributo.
+export function celulaRastreio(r, tv = false) {
+  const texto = r?.codigo ?? (!tv && r?.link ? 'Ver rastreio' : '—');
+  if (tv || !r?.link) return esc(texto);
+  return `<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(texto)}</a>`;
+}
+
+function linhaHtml(l, agoraMs, fuso, tv) {
   const parcial = l.devolucao === 'parcial' ? ` ${pill('aviso', 'devolução parcial')}` : '';
   const classe = l.etapa === 'cancelado' ? 'exp-cancelado' : l.tom === 'vermelho' && l.etapa !== 'despachado' ? 'exp-vermelho' : '';
   return `<tr${classe ? ` class="${classe}"` : ''}>
@@ -70,16 +78,17 @@ function linhaHtml(l, agoraMs, fuso) {
     <td>${esc(apelidoTransportadora(l.transportadora))}</td>
     <td><span class="exp-st ${classeStatus(l)}">${esc(l.status)}</span></td>
     <td class="${classeEtiqueta(l.etiqueta)}">${esc(textoEtiquetaExp(l.etiqueta, agoraMs, fuso))}</td>
+    <td class="exp-ras">${celulaRastreio(l.rastreio, tv)}</td>
     <td>${esc(textoDesde(l, agoraMs, fuso))}</td>
     <td class="exp-prazo exp-tom-${l.etapa === 'despachado' ? 'neutro' : l.tom}">${esc(textoPrazo(l, agoraMs, fuso))}</td>
   </tr>`;
 }
 
-export function htmlTabela(linhas, agoraMs, fuso, vazio = 'Nenhum pedido.') {
+export function htmlTabela(linhas, agoraMs, fuso, vazio = 'Nenhum pedido.', { tv = false } = {}) {
   if (!linhas.length) return `<p class="muted exp-vazio">${esc(vazio)}</p>`;
   return `<div class="tabela-wrap"><table class="exp-tabela">
     <thead><tr>${CABECALHO.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
-    <tbody>${linhas.map((l) => linhaHtml(l, agoraMs, fuso)).join('')}</tbody>
+    <tbody>${linhas.map((l) => linhaHtml(l, agoraMs, fuso, tv)).join('')}</tbody>
   </table></div>`;
 }
 
@@ -152,7 +161,7 @@ export function montar(el, ctx, fuso) {
     e('atualizado').textContent = rotuloAtualizado(dados.atualizado, agora, fuso);
     const pg = paginar(filtrar(linhas, filtros), pagina);
     pagina = pg.pagina;
-    e('lista').innerHTML = htmlTabela(pg.itens, agora, fuso, vazioDe(dados, filtros));
+    e('lista').innerHTML = htmlTabela(pg.itens, agora, fuso, vazioDe(dados, filtros), { tv });
     e('paginas').innerHTML = pg.total > 1 || tv
       ? `<button type="button" data-pg="-1" aria-label="Página anterior"${tv ? ' hidden' : ''}>‹</button>
          <span>Página ${pg.pagina} de ${pg.total}</span>

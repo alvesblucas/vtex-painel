@@ -43,15 +43,25 @@ function tomDoPrazo(prazo, agoraMs, fuso) {
   return s === 'hoje' ? 'amarelo' : 'neutro';
 }
 
+// Rastreio da coluna: código do pacote da VTEX (gravado pelo despacho) e link da VTEX ou, sem ele, o do rastreio
+// do canal (Intelipost, Raia). Só http(s) vira link; sem código nem link, null.
+const linkValido = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
+export function rastreioDoFaturado(p) {
+  const codigo = typeof p.rastreio_codigo === 'string' && p.rastreio_codigo.trim() ? p.rastreio_codigo.trim() : null;
+  const link = linkValido(p.rastreio_link) ?? linkValido(p.ras_link);
+  return codigo || link ? { codigo, link } : null;
+}
+
 const base = (p) => ({
   pedido_id: p.pedido_id, marketplace: p.marketplace, nf: p.nf ?? null, transportadora: p.transportadora ?? null,
   prazo: p.prazo ?? null, magalu14h: false, devolucao: p.devolucao === 'parcial' ? 'parcial' : null,
+  rastreio: rastreioDoFaturado(p),
 });
 
 export function linhaDoAberto(p, agoraMs, fuso) {
   const tom = tomDoPrazo(p.prazo, agoraMs, fuso);
   return {
-    ...base(p), nf: null, transportadora: null, etapa: 'a_faturar', status: 'A faturar', tom,
+    ...base(p), nf: null, transportadora: null, rastreio: null, etapa: 'a_faturar', status: 'A faturar', tom,
     alerta: tom === 'vermelho' || Boolean(p.chegou_atrasado),
     desde: { tipo: 'entrou', em: p.compra }, etiqueta: etiquetaDoPedido(p, agoraMs, fuso),
   };

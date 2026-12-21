@@ -10,7 +10,7 @@ const FUSO = -3;
 const linha = (extra = {}) => ({
   pedido_id: 'A-1', marketplace: 'Raia', nf: null, transportadora: null, etapa: 'a_faturar', status: 'A faturar',
   tom: 'neutro', alerta: false, desde: { tipo: 'entrou', em: '2026-12-15T12:12:00Z' }, prazo: '2026-12-17T02:59:59.000Z',
-  magalu14h: false, etiqueta: null, devolucao: null, ...extra,
+  magalu14h: false, etiqueta: null, rastreio: null, devolucao: null, ...extra,
 });
 
 test('filtrar por etapa, marketplace e alerta', () => {
@@ -74,8 +74,8 @@ test('apelidoTransportadora', () => {
   assert.equal(apelidoTransportadora(null), '—');
 });
 
-test('htmlTabela: 8 colunas na ordem, escapa HTML, só o prazo tem tom', () => {
-  assert.deepEqual(CABECALHO, ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Desde', 'Prazo de envio']);
+test('htmlTabela: 9 colunas na ordem, escapa HTML, só o prazo tem tom', () => {
+  assert.deepEqual(CABECALHO, ['Pedido', 'NF', 'Canal', 'Transp.', 'Status', 'Etiqueta', 'Rastreio', 'Desde', 'Prazo de envio']);
   const html = htmlTabela([
     linha({ pedido_id: '<b>X</b>', tom: 'vermelho', prazo: '2026-12-15T02:59:59.000Z', alerta: true }),
     linha({ pedido_id: 'Y', devolucao: 'parcial' }),
@@ -138,4 +138,28 @@ test('cancelado aparece em Pendentes e em Aguardando coleta, esmaecido', () => {
   const html = htmlTabela([c], Date.now(), -3, '');
   assert.match(html, /<tr class="exp-cancelado">/);
   assert.match(html, /exp-st-cancelado">Cancelado</);
+});
+
+test('rastreio no PC: código com link, só link vira "Ver rastreio", sem dado "—"', () => {
+  const url = 'https://t.co/a?b=1&c="x"';
+  const html = htmlTabela([
+    linha({ pedido_id: 'C', rastreio: { codigo: 'AB1', link: url } }),
+    linha({ pedido_id: 'L', rastreio: { codigo: null, link: 'https://t.co/z' } }),
+    linha({ pedido_id: 'S', rastreio: { codigo: 'SO1', link: null } }),
+    linha({ pedido_id: 'N' }),
+  ], AGORA, FUSO);
+  assert.ok(html.includes('<td class="exp-ras"><a href="https://t.co/a?b=1&amp;c=&quot;x&quot;" target="_blank" rel="noopener noreferrer">AB1</a></td>'));
+  assert.ok(html.includes('<td class="exp-ras"><a href="https://t.co/z" target="_blank" rel="noopener noreferrer">Ver rastreio</a></td>'));
+  assert.ok(html.includes('<td class="exp-ras">SO1</td>'));
+  assert.equal((html.match(/<td class="exp-ras">—<\/td>/g) ?? []).length, 1);
+});
+
+test('rastreio na TV: só o código, sem link; só link vira "—"', () => {
+  const html = htmlTabela([
+    linha({ pedido_id: 'C', rastreio: { codigo: 'AB1', link: 'https://t.co/a' } }),
+    linha({ pedido_id: 'L', rastreio: { codigo: null, link: 'https://t.co/z' } }),
+  ], AGORA, FUSO, '', { tv: true });
+  assert.ok(!html.includes('<a '));
+  assert.ok(html.includes('<td class="exp-ras">AB1</td>'));
+  assert.ok(html.includes('<td class="exp-ras">—</td>'));
 });

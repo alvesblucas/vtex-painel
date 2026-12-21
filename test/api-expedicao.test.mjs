@@ -104,3 +104,13 @@ test('resposta sem campos internos', async () => {
     }
   }
 });
+
+test('faturado leva o rastreio: código da VTEX e link do canal quando a VTEX não tem', async () => {
+  const db = await banco();
+  await hist(db, 'F-1', Date.now() - HORA);
+  await db.prepare("UPDATE despacho_historico SET rastreio_codigo = 'AB1' WHERE pedido_id = 'F-1'").run();
+  await rastreio(db, 'F-1', { link: 'https://status.ondeestameupedido.com/x' });
+  const { corpo } = await pedir(db);
+  const l = corpo.linhas.find((x) => x.pedido_id === 'F-1');
+  assert.deepEqual(l.rastreio, { codigo: 'AB1', link: 'https://status.ondeestameupedido.com/x' });
+});
