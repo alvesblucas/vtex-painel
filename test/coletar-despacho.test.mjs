@@ -490,3 +490,15 @@ test('aguardando liberação do canal: sem prazo e sem caso novo; liberado tarde
   assert.equal(l3.prazo, '2026-12-09T02:59:59.000Z');
   assert.ok(!r.novos.some((n) => n.pedido_id === 'PVL-1' || n.pedido_id === 'PVL-2'));
 });
+
+test('aguardando liberação zera os avisos já dados; atraso depois da liberação avisa de novo', async () => {
+  const preso = pedido('PVL-9', 'AAA', '2026-12-01T12:00:00.000Z', { status: 'waiting-ffmt-authorization' });
+  const { db, deps } = await montar(vtexFalso({ abertos: [preso] }));
+  await db.prepare("INSERT INTO despacho_aberto (pedido_id, marketplace, compra, chegou_vtex, prazo, prazo_fonte, status, chegou_atrasado, avisado, atualizado) VALUES ('PVL-9','AAA','2026-12-01T12:00:00.000Z','2026-12-01T12:00:00.000Z',NULL,'regra','handling',0,'hoje,atrasado','x')").run();
+  await rodar(deps);
+  assert.equal((await todas(db, 'despacho_aberto'))[0].avisado, '');
+  const { deps: deps2 } = await montar(vtexFalso({ abertos: [pedido('PVL-9', 'AAA', '2026-12-01T12:00:00.000Z')] }), {});
+  deps2.d1 = deps.d1; deps2.aplicar = deps.aplicar;
+  const r = await rodar(deps2);
+  assert.ok(r.novos.some((n) => n.pedido_id === 'PVL-9' && n.flags.includes('atrasado')));
+});
