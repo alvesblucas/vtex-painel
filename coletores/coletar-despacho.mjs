@@ -138,7 +138,8 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
       const atrasou = chegouAtrasado(c.compraMarketplace, c.criado, cfg.despacho.chegadaAtrasadaHoras);
       const marketplace = canalDe(p, cfg);
       const parcial = { situacao: sit, chegou_atrasado: atrasou ? 1 : 0 };
-      const anterior = anteriores.get(c.id) ?? '';
+      // Aguardando liberação: zera os avisos, para o atraso depois da liberação voltar a avisar.
+      const anterior = sit === 'aguardando_liberacao' ? '' : anteriores.get(c.id) ?? '';
       const flags = casosNovos(parcial, anterior);
       const avisado = [...new Set([...anterior.split(',').filter(Boolean), ...casosNovos(parcial, '')])].join(',');
       linhas.push({
