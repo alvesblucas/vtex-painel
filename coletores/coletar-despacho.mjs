@@ -10,7 +10,7 @@ import { canalDe, diaLocal } from './pedidos-regras.mjs';
 import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
-import { prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, notaETransportadora } from './despacho-regras.mjs';
+import { prazoDoPedido, situacao, chegouAtrasado, camposDoPedido, notaETransportadora, AGUARDA_LIBERACAO, inicioDoPrazo } from './despacho-regras.mjs';
 import { conferirDevolucoes } from './devolucoes.mjs';
 
 const DIA_MS = 86_400_000;
@@ -98,9 +98,11 @@ async function abrir(vtex, lista, { usarResumo, stats, log }) {
 function calcular(pedido, cfg, feriados, agoraMs) {
   const c = camposDoPedido(pedido);
   const compra = c.compraMarketplace ?? c.criado;
+  // Ainda não liberado pelo canal: sem prazo (e sem caso novo) até a liberação; liberado tarde, conta dali.
+  if (AGUARDA_LIBERACAO.has(c.status)) return { c, compra, prazo: null, fonte: 'liberacao', situacao: 'aguardando_liberacao' };
   const regra = cfg.despacho.marketplaces[c.afiliado] ?? null;
   const { prazo, fonte } = prazoDoPedido({
-    compraIso: compra, prazoMarketplaceIso: c.prazoMarketplace, regra, fusoHoras: cfg.fusoHoras, feriados,
+    compraIso: inicioDoPrazo(compra, c.autorizado), prazoMarketplaceIso: c.prazoMarketplace, regra, fusoHoras: cfg.fusoHoras, feriados,
   });
   return { c, compra, prazo, fonte, situacao: situacao(prazo, agoraMs, cfg.fusoHoras) };
 }

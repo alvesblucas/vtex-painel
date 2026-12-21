@@ -3,7 +3,7 @@
 import { despachoAberto, despachoFaturadosRecentes, dadosAte, fusoHoras, lerAgenda } from '../../_lib/consultas.js';
 import { exigirAba } from '../../_lib/permissoes.js';
 import { json } from '../../_lib/resposta.js';
-import { situacao, coletaDoFaturado, etiquetaDoPedido, magaluFresca } from '../../../coletores/despacho-regras.mjs';
+import { situacaoDoAberto, coletaDoFaturado, etiquetaDoPedido, magaluFresca } from '../../../coletores/despacho-regras.mjs';
 
 const DIA_MS = 86_400_000;
 const JANELA_DIAS = 7;
@@ -16,7 +16,7 @@ export async function onRequestGet(context) {
   const db = context.env.DB;
   const agora = Date.now();
   const fuso = fusoHoras(context.env);
-  const abertos = (await despachoAberto(db)).map((p) => ({ ...p, situacao: situacao(p.prazo, agora, fuso), etiqueta: etiquetaDoPedido(p, agora, fuso) }));
+  const abertos = (await despachoAberto(db)).map((p) => ({ ...p, situacao: situacaoDoAberto(p, agora, fuso), etiqueta: etiquetaDoPedido(p, agora, fuso) }));
   const ids = new Set(abertos.map((p) => p.pedido_id));
   const desdeDia = new Date(agora - JANELA_DIAS * DIA_MS + fuso * 3_600_000).toISOString().slice(0, 10);
   // Magalu: dado fresco = coleta boa há até 2 h de expediente (agenda.magalu); velho troca os alertas por "sem dado".

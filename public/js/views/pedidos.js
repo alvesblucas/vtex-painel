@@ -20,6 +20,8 @@ export const ROTULO_SITUACAO = {
   devolvido: 'Devolvido',
   // Cancelado na Amazon depois de faturar: não vai sair, fica esmaecido e fora das contagens.
   cancelado: 'Cancelado',
+  // Canal ainda não liberou (pagamento não confirmado): sem prazo nem alerta até a liberação.
+  aguardando_liberacao: 'Aguardando liberação',
 };
 const PILULA = { atrasado: 'erro', sem_regra: 'erro', hoje: 'aviso', faturado: 'ok', faturado_atrasado: 'aviso', coletado: 'ok', nao_coletado: 'erro',
   levar_agencia: 'ok', levar_agencia_hoje: 'aviso', nao_entregue_agencia: 'erro', na_agencia: 'ok',

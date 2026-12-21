@@ -68,7 +68,7 @@ test('camposDoPedido não lê dados do cliente', () => {
     clientProfileData: { firstName: 'Fulana', lastName: 'Ficticia', document: pessoais[1], email: pessoais[2], phone: pessoais[3] },
     shippingData: { address: { street: pessoais[4], receiverName: pessoais[0] } },
   });
-  assert.deepEqual(Object.keys(c), ['id', 'afiliado', 'criado', 'compraMarketplace', 'prazoMarketplace', 'status', 'faturado']);
+  assert.deepEqual(Object.keys(c), ['id', 'afiliado', 'criado', 'compraMarketplace', 'prazoMarketplace', 'status', 'autorizado', 'faturado']);
   const json = JSON.stringify(c);
   for (const v of pessoais) assert.ok(!json.includes(v), v);
 });
@@ -285,4 +285,14 @@ test('coletaDoFaturado: cancelado na Raia e na Magalu também vira "cancelado"; 
     assert.equal(coletaDoFaturado({ ...passou, fonte, ras_situacao: 'cancelado' }, agora, -3).situacao, 'cancelado', fonte);
   }
   assert.notEqual(coletaDoFaturado({ ...passou, fonte: 'bisturi_express', ras_situacao: 'cancelado' }, agora, -3).situacao, 'cancelado');
+});
+
+test('situacaoDoAberto e inicioDoPrazo (liberação do canal)', async () => {
+  const { situacaoDoAberto, inicioDoPrazo } = await import('../coletores/despacho-regras.mjs');
+  const agora = Date.parse('2026-12-21T15:00:00Z');
+  assert.equal(situacaoDoAberto({ status: 'waiting-ffmt-authorization', prazo: '2026-12-19T02:59:59.000Z' }, agora, -3), 'aguardando_liberacao');
+  assert.equal(situacaoDoAberto({ status: 'handling', prazo: '2026-12-19T02:59:59.000Z' }, agora, -3), 'atrasado');
+  assert.equal(inicioDoPrazo('2026-12-17T15:00:00Z', '2026-12-17T15:08:00Z'), '2026-12-17T15:00:00Z');
+  assert.equal(inicioDoPrazo('2026-12-17T15:00:00Z', '2026-12-18T09:00:00Z'), '2026-12-18T09:00:00Z');
+  assert.equal(inicioDoPrazo('2026-12-17T15:00:00Z', null), '2026-12-17T15:00:00Z');
 });

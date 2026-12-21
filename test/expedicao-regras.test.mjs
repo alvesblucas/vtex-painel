@@ -272,3 +272,19 @@ test('rastreio: sem código da VTEX usa o código do canal (Amazon)', () => {
   assert.deepEqual(fat({ rastreio_codigo: null, ras_codigo: 'TBR1', ras_link: sc }).rastreio, { codigo: 'TBR1', link: sc });
   assert.deepEqual(fat({ rastreio_codigo: 'VTEX1', ras_codigo: 'TBR1' }).rastreio, { codigo: 'VTEX1', link: null });
 });
+
+test('aguardando liberação: cinza, sem prazo, sem alerta, fora das contagens e depois dos demais', () => {
+  const l = linhaDoAberto(aberto({ pedido_id: 'PVL-1', status: 'waiting-ffmt-authorization', prazo: ONTEM_FIM, chegou_atrasado: true }), AGORA, FUSO);
+  assert.equal(l.status, 'Aguardando liberação');
+  assert.equal(l.liberacao, true);
+  assert.equal(l.tom, 'neutro');
+  assert.equal(l.alerta, false);
+  assert.equal(l.prazo, null);
+  assert.equal(l.etapa, 'a_faturar');
+  const normal = linhaDoAberto(aberto({ pedido_id: 'A-2', prazo: AMANHA_FIM }), AGORA, FUSO);
+  assert.deepEqual(ordenar([l, normal]).map((x) => x.pedido_id), ['A-2', 'PVL-1']);
+  const c = contarEtapas([l, normal]);
+  assert.equal(c.a_faturar, 1);
+  assert.equal(c.pendentes, 1);
+  assert.equal(c.alertas, 0);
+});

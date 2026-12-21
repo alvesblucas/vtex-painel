@@ -59,7 +59,7 @@ export function textoEtiquetaExp(etiqueta, agoraMs, fuso) {
 export const apelidoTransportadora = (nome) => (nome ? APELIDOS[nome] ?? nome : '—');
 
 const classeEtiqueta = (e) => (e?.problema ? 'exp-et-problema' : e?.emitida || e?.liberada ? 'exp-et-ok' : 'exp-et');
-const classeStatus = (l) => (l.status === 'Sem despacho' ? 'exp-st-alerta' : `exp-st-${l.etapa}`);
+const classeStatus = (l) => (l.liberacao ? 'exp-st-liberacao' : l.status === 'Sem despacho' ? 'exp-st-alerta' : `exp-st-${l.etapa}`);
 
 // Rastreio: no PC o código (ou "Ver rastreio", sem código) abre o link em outra aba; na TV só o código. O link já
 // chega só http(s) (expedicao-regras.mjs) e vai escapado no atributo.
@@ -71,7 +71,7 @@ export function celulaRastreio(r, tv = false) {
 
 function linhaHtml(l, agoraMs, fuso, tv) {
   const parcial = l.devolucao === 'parcial' ? ` ${pill('aviso', 'devolução parcial')}` : '';
-  const classe = l.etapa === 'cancelado' ? 'exp-cancelado' : l.tom === 'vermelho' && l.etapa !== 'despachado' ? 'exp-vermelho' : '';
+  const classe = l.etapa === 'cancelado' ? 'exp-cancelado' : l.liberacao ? 'exp-liberacao' : l.tom === 'vermelho' && l.etapa !== 'despachado' ? 'exp-vermelho' : '';
   return `<tr${classe ? ` class="${classe}"` : ''}>
     <td class="exp-pedido">${esc(l.pedido_id)}${parcial}</td>
     <td>${esc(l.nf ?? '—')}</td>
