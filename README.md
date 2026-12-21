@@ -364,7 +364,11 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   pacote de saída da VTEX em `despacho_historico.rastreio_codigo` / `rastreio_link`. O completar relê também quem tem NF,
   está sem código, ainda não saiu e foi faturado nos últimos 3 dias (o código pode chegar depois da nota); quem está
   sem NF vem antes. Rastreio não indica saída: na Bisturi Express
-  nasce com a NF. Log: `…, N com rastreio`. A coluna na Expedição vem depois da conferência por canal.
+  nasce com a NF. Log: `…, N com rastreio`.
+- **Coluna Rastreio (v0.23.0):** depois de Etiqueta. Código da VTEX; link da VTEX ou, sem ele, o do rastreio do canal
+  (`rastreio.link`: Intelipost, Raia), só http(s). No PC o código (ou "Ver rastreio", sem código) abre o link em outra
+  aba; na TV só o código, e "—" sem código. Raia: a VTEX não traz código (só link). Amazon: sem dado por enquanto
+  (entra depois). A faturar: "—". Até 1440 px a tabela usa letra e espaço menores para as 9 colunas caberem.
 
 ## Atualizando
 

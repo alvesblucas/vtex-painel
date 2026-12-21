@@ -928,6 +928,7 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 .exp-et { color: var(--muted); }
 .exp-et-ok { color: #6ee7b7; }
 .exp-et-problema { color: #fca5a5; font-weight: 600; }
+.exp-ras a { color: var(--accent, #60a5fa); text-decoration: underline; text-underline-offset: 2px; }
 .exp-prazo { font-weight: 600; }
 .exp-tom-vermelho { color: #fca5a5; }
 .exp-tom-amarelo { color: #fcd34d; }
@@ -941,10 +942,13 @@ select.input:disabled { opacity: .5; cursor: not-allowed; }
 /* Colunas fixas (como no modelo da TV): cabe na largura sem rolar; texto longo termina em reticências. */
 .exp-tabela { table-layout: fixed; min-width: 960px; }
 .exp-tabela td { overflow: hidden; text-overflow: ellipsis; }
-.exp-tabela th:nth-child(1) { width: 24%; } .exp-tabela th:nth-child(2) { width: 8%; }
-.exp-tabela th:nth-child(3) { width: 10%; } .exp-tabela th:nth-child(4) { width: 10%; }
-.exp-tabela th:nth-child(5) { width: 13%; } .exp-tabela th:nth-child(6) { width: 12%; }
-.exp-tabela th:nth-child(7) { width: 11%; } .exp-tabela th:nth-child(8) { width: 12%; }
+.exp-tabela th:nth-child(1) { width: 19%; } .exp-tabela th:nth-child(2) { width: 7%; }
+.exp-tabela th:nth-child(3) { width: 10%; } .exp-tabela th:nth-child(4) { width: 9%; }
+.exp-tabela th:nth-child(5) { width: 12%; } .exp-tabela th:nth-child(6) { width: 11%; }
+.exp-tabela th:nth-child(7) { width: 10%; } .exp-tabela th:nth-child(8) { width: 11%; }
+.exp-tabela th:nth-child(9) { width: 11%; }
+/* PC até 1440 px (9 colunas): letra e espaço menores para caber; a TV tem regra própria. */
+@media (max-width: 1440px) { body:not(.exp-tv) .exp-tabela td { font-size: 13px; padding: 8px 6px; } body:not(.exp-tv) .exp-tabela th { padding: 8px 6px; } }
 .exp-st { font-size: 12px; }
 .exp .card-head { align-items: center; gap: 12px; }
 .exp-btn-tv { margin-left: 12px; min-height: 36px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--border);

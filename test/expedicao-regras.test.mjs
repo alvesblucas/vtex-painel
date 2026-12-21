@@ -249,3 +249,20 @@ test('sem etiqueta de Raia e Magalu só vira alerta 1 h depois da nota', () => {
   const m = { pedido_id: 'MGZ-2', marketplace: 'Magalu', fonte: 'magalu', prazo: AMANHA_FIM, faturado: '2026-12-15T14:30:00Z' };
   assert.equal(fat({ ...m, ras_estado: 'faturado' }, { magaluFresca: true }).etiqueta, null);
 });
+
+test('rastreio: código e link da VTEX; sem código, link do canal; link só http(s)', () => {
+  const url = 'https://status.ondeestameupedido.com/x/1';
+  assert.deepEqual(fat({ rastreio_codigo: 'AB1', rastreio_link: url }).rastreio, { codigo: 'AB1', link: url });
+  assert.deepEqual(fat({ rastreio_codigo: null, rastreio_link: null, ras_link: url }).rastreio, { codigo: null, link: url });
+  assert.deepEqual(fat({ rastreio_codigo: 'AB1', rastreio_link: null, ras_link: url }).rastreio, { codigo: 'AB1', link: url });
+  assert.deepEqual(fat({ rastreio_codigo: 'AB1', rastreio_link: 'javascript:alert(1)' }).rastreio, { codigo: 'AB1', link: null });
+  assert.equal(fat({ rastreio_codigo: null, rastreio_link: 'ftp://x', ras_link: '  ' }).rastreio, null);
+  assert.equal(fat({}).rastreio, null);
+});
+
+test('rastreio: a faturar não tem; despachado hoje mantém', () => {
+  assert.equal(linhaDoAberto(aberto(), AGORA, FUSO).rastreio, null);
+  const d = fat({ coletado_em: '2026-12-15T14:00:00Z', rastreio_codigo: 'AB1', rastreio_link: null });
+  assert.equal(d.etapa, 'despachado');
+  assert.deepEqual(d.rastreio, { codigo: 'AB1', link: null });
+});
