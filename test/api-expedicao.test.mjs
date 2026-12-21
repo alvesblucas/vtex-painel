@@ -114,3 +114,12 @@ test('faturado leva o rastreio: código da VTEX e link do canal quando a VTEX n�
   const l = corpo.linhas.find((x) => x.pedido_id === 'F-1');
   assert.deepEqual(l.rastreio, { codigo: 'AB1', link: 'https://status.ondeestameupedido.com/x' });
 });
+
+test('faturado Amazon leva o código e o link do rastreio do canal', async () => {
+  const db = await banco();
+  await hist(db, 'MZN-1_DBA', Date.now() - HORA);
+  await rastreio(db, 'MZN-1_DBA', { fonte: 'amazon', codigo: 'TBR1', link: 'https://sellercentral.amazon.com.br/orders-v3/order/1' });
+  const { corpo } = await pedir(db);
+  const l = corpo.linhas.find((x) => x.pedido_id === 'MZN-1_DBA');
+  assert.deepEqual(l.rastreio, { codigo: 'TBR1', link: 'https://sellercentral.amazon.com.br/orders-v3/order/1' });
+});

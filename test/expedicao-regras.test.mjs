@@ -266,3 +266,9 @@ test('rastreio: a faturar não tem; despachado hoje mantém', () => {
   assert.equal(d.etapa, 'despachado');
   assert.deepEqual(d.rastreio, { codigo: 'AB1', link: null });
 });
+
+test('rastreio: sem código da VTEX usa o código do canal (Amazon)', () => {
+  const sc = 'https://sellercentral.amazon.com.br/orders-v3/order/701-1';
+  assert.deepEqual(fat({ rastreio_codigo: null, ras_codigo: 'TBR1', ras_link: sc }).rastreio, { codigo: 'TBR1', link: sc });
+  assert.deepEqual(fat({ rastreio_codigo: 'VTEX1', ras_codigo: 'TBR1' }).rastreio, { codigo: 'VTEX1', link: null });
+});

@@ -367,8 +367,10 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   nasce com a NF. Log: `…, N com rastreio`.
 - **Coluna Rastreio (v0.23.0):** depois de Etiqueta. Código da VTEX; link da VTEX ou, sem ele, o do rastreio do canal
   (`rastreio.link`: Intelipost, Raia), só http(s). No PC o código (ou "Ver rastreio", sem código) abre o link em outra
-  aba; na TV só o código, e "—" sem código. Raia: a VTEX não traz código (só link). Amazon: sem dado por enquanto
-  (entra depois). A faturar: "—". Até 1440 px a tabela usa letra e espaço menores para as 9 colunas caberem.
+  aba; na TV só o código, e "—" sem código. Raia: a VTEX não traz código (só link). Amazon (v0.24.0, migração 0017
+  `rastreio.codigo`): o coletor da Amazon grava o código (`trackingNumber` distintos dos pacotes, ", ") e o link do
+  pedido na Seller Central (`orders-v3/order/<orderId>`; não há página pública de rastreio DBA); a coluna usa o código
+  do canal quando a VTEX não tem. A faturar: "—". Até 1440 px a tabela usa letra e espaço menores para as 9 colunas caberem.
 
 ## Atualizando
 

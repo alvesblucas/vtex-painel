@@ -43,11 +43,13 @@ function tomDoPrazo(prazo, agoraMs, fuso) {
   return s === 'hoje' ? 'amarelo' : 'neutro';
 }
 
-// Rastreio da coluna: código do pacote da VTEX (gravado pelo despacho) e link da VTEX ou, sem ele, o do rastreio
-// do canal (Intelipost, Raia). Só http(s) vira link; sem código nem link, null.
+// Rastreio da coluna: código do pacote da VTEX (gravado pelo despacho) ou, sem ele, o do canal (Amazon); link da
+// VTEX ou, sem ele, o do rastreio do canal (Intelipost, Raia, Seller Central). Só http(s) vira link; sem código nem
+// link, null.
 const linkValido = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
+const textoValido = (t) => (typeof t === 'string' && t.trim() ? t.trim() : null);
 export function rastreioDoFaturado(p) {
-  const codigo = typeof p.rastreio_codigo === 'string' && p.rastreio_codigo.trim() ? p.rastreio_codigo.trim() : null;
+  const codigo = textoValido(p.rastreio_codigo) ?? textoValido(p.ras_codigo);
   const link = linkValido(p.rastreio_link) ?? linkValido(p.ras_link);
   return codigo || link ? { codigo, link } : null;
 }

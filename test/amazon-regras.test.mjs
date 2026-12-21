@@ -49,7 +49,8 @@ test('linhaDaAmazon do aguardando', () => {
   assert.equal(l.metodo, 'Std EZ National · TBR000000001');
   assert.equal(l.estado, 'PENDING_PICK_UP'); assert.equal(l.estado_rotulo, 'Aguardando coleta'); assert.equal(l.situacao, 'aguardando');
   assert.equal(l.coletado_em, null); assert.equal(l.previsao, '2026-12-19T02:59:59Z'); assert.equal(l.previsao_original, '2026-12-19T02:59:59Z');
-  assert.equal(l.link, null); assert.equal(l.finalizado, null); assert.equal(l.encontrado, 1); assert.equal(l.consultado, AGORA);
+  assert.equal(l.link, 'https://sellercentral.amazon.com.br/orders-v3/order/701-0000000-0000001'); assert.equal(l.codigo, 'TBR000000001');
+  assert.equal(l.finalizado, null); assert.equal(l.encontrado, 1); assert.equal(l.consultado, AGORA);
   assert.deepEqual(JSON.parse(l.historico), [{ em: '2026-12-10T10:56:12.821Z', estado: 'PENDING_PICK_UP', mensagem: 'Aguardando coleta' }]);
 });
 
@@ -136,4 +137,20 @@ test('pedido sem DBA (Total Express): SHIPPED usa a hora da confirmação do env
   assert.equal(l.coletado_em, '2026-12-09T14:40:07.167Z');
   assert.equal(l.transportadora, 'Total Express');
   assert.equal(l.pedido_id, 'MZN-701-0052837-1344225');
+});
+
+test('codigo: trackingNumber distintos de todos os pacotes; sem pacote, null; link da Seller Central sempre', () => {
+  const dois = ped(1);
+  dois.packages = [{ ...dois.packages[0], trackingNumber: 'TBR1' }, { ...dois.packages[0], trackingNumber: 'TBR2' }, { ...dois.packages[0], trackingNumber: 'TBR1' }];
+  assert.equal(linhaDaAmazon(dois, BASE, null, AGORA).codigo, 'TBR1, TBR2');
+  const sem = ped(1); delete sem.packages;
+  const l = linhaDaAmazon(sem, BASE, null, AGORA);
+  assert.equal(l.codigo, null);
+  assert.equal(l.link, 'https://sellercentral.amazon.com.br/orders-v3/order/701-0000000-0000001');
+  const semId = ped(1); delete semId.orderId;
+  assert.equal(linhaDaAmazon(semId, BASE, null, AGORA).link, null);
+});
+
+test('COLUNAS do rastreio inclui codigo', () => {
+  assert.ok(COLUNAS.includes('codigo'));
 });
