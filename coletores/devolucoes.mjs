@@ -1,5 +1,5 @@
 // Devolução depois de faturar: a OMS mantém o status "Faturado" e acrescenta uma nota de entrada (type "Input",
-// com restitutions.Refund). Total = entradas >= saídas; parcial = parte dos itens. Só GET na OMS, sem dado pessoal.
+// com restitutions.Refund). Total = todos os itens voltaram (ou, sem itens nas notas, entradas >= saídas); parcial = parte dos itens. Só GET na OMS, sem dado pessoal.
 import { upsertSql, sqlValor } from './d1.mjs';
 import { abrir } from './coletar-travados.mjs';
 
@@ -10,13 +10,34 @@ const LIMPEZA_DIAS = 30;
 
 const valor = (k) => (Number.isFinite(Number(k?.invoiceValue)) ? Number(k.invoiceValue) : 0);
 
+// Pelos itens das notas (itemIndex e quantidade): o frete não volta na nota de entrada, então o valor sozinho
+// marcava como parcial uma devolução de todos os itens. Sem itens em alguma nota: null (decide pelo valor).
+function todosItensVoltaram(saidas, entradas) {
+  const somar = (pacotes) => {
+    const q = new Map();
+    for (const k of pacotes) {
+      if (!Array.isArray(k?.items) || !k.items.length) return null;
+      for (const i of k.items) q.set(i.itemIndex, (q.get(i.itemIndex) ?? 0) + (Number(i.quantity) || 0));
+    }
+    return q;
+  };
+  const sai = somar(saidas);
+  const entra = somar(entradas);
+  if (!sai || !entra || !sai.size) return null;
+  for (const [i, n] of sai) if ((entra.get(i) ?? 0) < n) return false;
+  return true;
+}
+
 export function devolucaoDoPedido(p) {
   const pacotes = p?.packageAttachment?.packages ?? [];
   const entradas = pacotes.filter((k) => k?.type === 'Input');
   const valor_entrada = entradas.reduce((s, k) => s + valor(k), 0);
   if (valor_entrada <= 0) return null;
-  const valor_saida = pacotes.filter((k) => k?.type !== 'Input').reduce((s, k) => s + valor(k), 0);
-  return { tipo: valor_entrada >= valor_saida ? 'total' : 'parcial', valor_saida, valor_entrada };
+  const saidas = pacotes.filter((k) => k?.type !== 'Input');
+  const valor_saida = saidas.reduce((s, k) => s + valor(k), 0);
+  const porItens = todosItensVoltaram(saidas, entradas);
+  const total = porItens ?? valor_entrada >= valor_saida;
+  return { tipo: total ? 'total' : 'parcial', valor_saida, valor_entrada };
 }
 
 const iso = (ms) => new Date(ms).toISOString();
