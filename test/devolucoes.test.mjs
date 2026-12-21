@@ -15,6 +15,23 @@ test('devolucaoDoPedido: total, parcial e nenhuma', () => {
   assert.equal(devolucaoDoPedido({}), null);
 });
 
+test('devolucaoDoPedido: todos os itens voltaram é total mesmo sem o frete (casos Raia 21/12)', () => {
+  const itens = (...q) => q.map(([i, n, p]) => ({ itemIndex: i, quantity: n, price: p }));
+  // RDM-261212569699: 1 item de 13,35 + frete 22,49; a nota de entrada devolve só o item.
+  const s1 = { ...saida(3584), items: itens([0, 1, 1335]) };
+  const e1 = { ...entrada(1335), items: itens([0, 1, 1335]) };
+  assert.deepEqual(devolucaoDoPedido(ped('R1', [s1, e1])), { tipo: 'total', valor_saida: 3584, valor_entrada: 1335 });
+  // Parte da quantidade de volta: parcial.
+  const e2 = { ...entrada(518), items: itens([0, 2, 259]) };
+  assert.equal(devolucaoDoPedido(ped('R2', [{ ...saida(4494), items: itens([0, 3, 259]) }, e2])).tipo, 'parcial');
+  // Um de dois itens de volta: parcial; os dois (em duas notas): total.
+  const s3 = { ...saida(5000), items: itens([0, 1, 1000], [1, 2, 1500]) };
+  assert.equal(devolucaoDoPedido(ped('R3', [s3, { ...entrada(1000), items: itens([0, 1, 1000]) }])).tipo, 'parcial');
+  assert.equal(devolucaoDoPedido(ped('R4', [s3, { ...entrada(1000), items: itens([0, 1, 1000]) }, { ...entrada(3000), items: itens([1, 2, 1500]) }])).tipo, 'total');
+  // Entrada sem itens: volta à comparação por valor.
+  assert.equal(devolucaoDoPedido(ped('R5', [s1, entrada(1335)])).tipo, 'parcial');
+});
+
 test('devolucaoDoPedido: sem nota de saída é total; valor ausente conta 0; nota sem type é saída', () => {
   assert.deepEqual(devolucaoDoPedido(ped('E', [entrada(50)])), { tipo: 'total', valor_saida: 0, valor_entrada: 50 });
   assert.equal(devolucaoDoPedido(ped('F', [saida(100), { type: 'Input' }])), null);
