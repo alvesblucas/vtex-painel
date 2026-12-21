@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filtrar, textoDesde, textoPrazo, textoEtiquetaExp, apelidoTransportadora, htmlTabela, htmlQuadros, CABECALHO,
-  paginar, modoTvDaUrl, POR_PAGINA, TROCA_MS, RECARGA_MS,
+  paginar, modoTvDaUrl, POR_PAGINA, TROCA_MS, RECARGA_MS, CONFERE_MS,
 } from '../public/js/views/expedicao.js';
 
 const AGORA = Date.parse('2026-12-15T15:00:00Z'); // 12:00 local
@@ -108,6 +108,7 @@ test('paginar: 40 linhas em páginas de 15', () => {
   assert.equal(POR_PAGINA, 15);
   assert.equal(TROCA_MS, 15000);
   assert.equal(RECARGA_MS, 300000);
+  assert.equal(CONFERE_MS, 60000);
 });
 
 test('paginar: página fora do intervalo volta à 1', () => {

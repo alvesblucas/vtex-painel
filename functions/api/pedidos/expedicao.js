@@ -12,6 +12,13 @@ export const JANELA_DIAS = 15;
 export async function onRequestGet(context) {
   exigirAba(context, 'pedidos');
   const db = context.env.DB;
+  // ?desde=<atualizado da última lista>: se não houve coleta nova de despacho, responde só isso (1 linha lida),
+  // para a tela poder perguntar a cada minuto sem reler a lista inteira (~4 mil linhas).
+  const desde = new URL(context.request.url).searchParams.get('desde');
+  if (desde) {
+    const atualizado = await dadosAte(db, 'despacho');
+    if (atualizado === desde) return json({ mudou: false, atualizado });
+  }
   const agora = Date.now();
   const fuso = fusoHoras(context.env);
   const abertos = (await despachoAberto(db)).map((p) => linhaDoAberto(p, agora, fuso));
