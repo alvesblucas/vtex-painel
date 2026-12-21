@@ -95,6 +95,16 @@ const maiorDeTodos = (lista) => (lista.length && lista.every(Boolean) ? [...list
 // só algumas têm -> null (uma rodada com lista parcial não fixa a hora).
 const horaDaEtapa = (lista, anterior) => maiorDeTodos(lista) ?? (lista.some(Boolean) ? null : anterior ?? null);
 
+const soHttp = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
+const linkDaEntrega = (e) => soHttp(e?.shipping?.tracking?.url) ?? soHttp(e?.shipping?.tracking_url) ?? soHttp(e?.tracking_url);
+function codigoDoLink(url) {
+  try {
+    return new URL(url).searchParams.get('code_id')?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 // entregas = todas as entregas do mesmo order.code; base = { pedido_id, canal, faturado }; anterior = linha magalu
 // já gravada (ou null). Com várias entregas, a situação é a da menos avançada (ORDEM da Intelipost) e as horas de
 // agência/coleta/entrega só valem quando todas chegaram lá.
@@ -120,6 +130,9 @@ export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, 
   const tipo = e0?.shipping?.provider?.extras?.shipping_type;
   const rede = e0?.shipping?.logistic_network?.description;
   const finalizado = anterior?.finalizado ?? (situacao === 'entregue' || situacao === 'cancelado' ? agoraIso : null);
+  // Rastreio Magalog: a listagem traz shipping.tracking.url; o detalhe, também tracking_url. O código é o code_id.
+  const links = ordenadas.map(linkDaEntrega).filter(Boolean);
+  const codigos = [...new Set(links.map(codigoDoLink).filter(Boolean))];
   const linha = linhaCompleta({
     pedido_id: base.pedido_id,
     numero_mkt: e0?.code ?? null,
@@ -136,7 +149,8 @@ export function linhaDaMagalu(entregas, eventosPorId, base, anterior, agoraIso, 
     previsao,
     previsao_original: anterior?.previsao_original ?? previsao,
     entregue_em: maiorDeTodos(contam.map(({ r }) => r.entregue_em)),
-    link: ordenadas.map((e) => e.tracking_url).find(Boolean) ?? null,
+    link: links[0] ?? null,
+    codigo: codigos.length ? codigos.join(', ') : null,
     comprovante: null,
     historico: JSON.stringify(historico),
     encontrado: 1,
