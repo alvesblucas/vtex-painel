@@ -370,7 +370,8 @@ Sub-aba **Pedidos › Expedição**: cada pedido de marketplace que ainda depend
   aba; na TV só o código, e "—" sem código. Raia: a VTEX não traz código (só link). Amazon (v0.24.0, migração 0017
   `rastreio.codigo`): o coletor da Amazon grava o código (`trackingNumber` distintos dos pacotes, ", ") e o link do
   pedido na Seller Central (`orders-v3/order/<orderId>`; não há página pública de rastreio DBA); a coluna usa o código
-  do canal quando a VTEX não tem. A faturar: "—". Até 1440 px a tabela usa letra e espaço menores para as 9 colunas caberem.
+  do canal quando a VTEX não tem. Magalu (v0.24.1): link Magalog da listagem (`shipping.tracking.url`, ou
+  `tracking_url` do detalhe) e código = `code_id` do link (distintos, ", "). A faturar: "—". Até 1440 px a tabela usa letra e espaço menores para as 9 colunas caberem.
 
 ## Atualizando
 
