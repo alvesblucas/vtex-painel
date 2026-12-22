@@ -302,6 +302,24 @@ test('devolução: faturado com nota de entrada vira total em devolucoes, com lo
   assert.ok(logs.some((m) => /^Devoluções: 1 conferidos, 1 totais, 0 parciais/.test(m)), logs.join('\n'));
 });
 
+test('devolução: conferida a cada 30 min, e não a cada rodada; marca interna fica fora do aviso de coletas', async () => {
+  const { db, deps, logs } = await montar(vtexFalso());
+  const conferencias = () => logs.filter((m) => m.startsWith('Devoluções:')).length;
+  await rodar(deps);
+  assert.equal(conferencias(), 1);
+  const marca = (ms) => db.prepare("UPDATE coletas SET quando = ?, ultimo_ok = ? WHERE fonte = 'interno:devolucoes'")
+    .bind(new Date(ms).toISOString(), new Date(ms).toISOString()).run();
+  const base = Date.parse((await db.prepare("SELECT ultimo_ok FROM coletas WHERE fonte = 'interno:devolucoes'").first()).ultimo_ok);
+  await marca(base - 25 * 60_000);
+  await rodar(deps);
+  assert.equal(conferencias(), 1);
+  await marca(base - 29 * 60_000);
+  await rodar(deps);
+  assert.equal(conferencias(), 2);
+  const { coletas } = await import('../functions/_lib/consultas.js');
+  assert.deepEqual((await coletas(db)).map((c) => c.fonte), ['despacho']);
+});
+
 test('devolução: falha na conferência só avisa; o despacho grava e registra ok', async () => {
   const a = pedido('A-01', 'AAA', '2026-12-07T12:00:00.000Z');
   const { db, deps, logs } = await montar(vtexFalso({ abertos: [a] }));

@@ -262,7 +262,7 @@ export async function opcoes(db, desde) {
 export async function coletas(db) {
   const linhas = await todas(
     db,
-    `SELECT fonte, quando, ok, ${SQL_ULTIMO_OK} AS ultimo_ok FROM coletas WHERE fonte NOT LIKE 'carga:%' ORDER BY fonte`,
+    `SELECT fonte, quando, ok, ${SQL_ULTIMO_OK} AS ultimo_ok FROM coletas WHERE fonte NOT LIKE 'carga:%' AND fonte NOT LIKE 'interno:%' ORDER BY fonte`,
     [],
   );
   // quando/ok: última tentativa; ultimoOk: última coleta boa (null se nunca houve).
@@ -459,8 +459,24 @@ const ORDEM_RASTREIO = ['aguardando', 'pendente', 'problema', 'saiu', 'transito'
 
 export async function rastreioResumo(db, agoraMs, fuso, regras) {
   const { horasUteis, baixaDoUltimoLote } = regras;
-  const { results } = await db.prepare(`SELECT ${CAMPOS_LISTA_RASTREIO} FROM rastreio WHERE situacao != 'cancelado'`).all();
   const dia = (ms) => new Date(ms + fuso * HORA_MS).toISOString().slice(0, 10);
+  // Só as linhas que podem aparecer: não entregues (as três faixas usam o índice por situação; um NOT IN leria a tabela
+  // inteira), entregues recentes e devolvidos recentes. O filtro exato continua logo abaixo.
+  const desde = (dias) => new Date(agoraMs - dias * 24 * HORA_MS).toISOString();
+  // Entregues que contam como de hoje: os de hoje e os do dia do último lote da Bisturi Express (ontem, sexta...).
+  // Compara só o dia: entregue_em vem em UTC (Z) ou com o fuso (-03:00), conforme o canal.
+  let entregueDesde = Date.parse(`${dia(agoraMs)}T00:00:00.000Z`) - fuso * HORA_MS;
+  for (let n = 7; n >= 1 && baixaDoUltimoLote; n--) {
+    const inicio = entregueDesde - n * 24 * HORA_MS;
+    if (baixaDoUltimoLote(new Date(inicio + 12 * HORA_MS).toISOString(), agoraMs, fuso)) { entregueDesde = inicio; break; }
+  }
+  const { results } = await db.prepare(`SELECT ${CAMPOS_LISTA_RASTREIO} FROM rastreio WHERE situacao != 'cancelado' AND pedido_id IN (
+      SELECT pedido_id FROM rastreio WHERE situacao < 'cancelado'
+      UNION ALL SELECT pedido_id FROM rastreio WHERE situacao > 'cancelado' AND situacao < 'entregue'
+      UNION ALL SELECT pedido_id FROM rastreio WHERE situacao > 'entregue'
+      UNION ALL SELECT pedido_id FROM rastreio WHERE situacao = 'entregue' AND entregue_em >= ?
+      UNION ALL SELECT pedido_id FROM devolucoes WHERE tipo = 'total' AND detectado >= ?)`)
+    .bind(dia(entregueDesde), desde(DEVOLVIDO_DIAS)).all();
   const hoje = dia(agoraMs);
   // A baixa da Bisturi Express chega no lote das 20h: a do último lote conta como de hoje até a releitura seguinte.
   const entregueHoje = (l) => l.situacao === 'entregue' && l.entregue_em && (dia(Date.parse(l.entregue_em)) === hoje
