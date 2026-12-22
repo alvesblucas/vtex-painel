@@ -18,6 +18,9 @@ export function sqlValor(v) {
   throw new Error(`Tipo não suportado: ${typeof v}`);
 }
 
+// Condição "começa com <prefixo>-" que usa o índice da chave (o LIKE do SQLite não usa e lê a tabela inteira).
+export const sqlComecaCom = (coluna, prefixo) => `${ident(coluna)} >= ${sqlValor(`${prefixo}-`)} AND ${coluna} < ${sqlValor(`${prefixo}.`)}`;
+
 function ident(nome) {
   if (!IDENT.test(nome)) throw new Error(`Identificador inválido: ${nome}`);
   return nome;

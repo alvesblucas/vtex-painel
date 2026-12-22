@@ -7,7 +7,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
+import { upsertSql, sqlValor, sqlComecaCom, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarMagalu } from './magalu.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
@@ -52,13 +52,13 @@ export async function rodarMagalu({ agoraMs, segredos = [], orcamentoMs = 60_000
     }
 
     // 2) Ligação Magalu -> VTEX pelo despacho (só faturados) e o que já existe no rastreio.
-    const despacho = await d1.consulta(`SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE pedido_id LIKE ${sqlValor(`${conf.prefixo}-%`)}`);
+    const despacho = await d1.consulta(`SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE ${sqlComecaCom('pedido_id', conf.prefixo)}`);
     const porNumero = new Map();
     for (const d of despacho) {
       const k = d.pedido_id.replace(/-\d{1,2}$/, ''); // sufixo de desmembramento (-01) sai
       porNumero.set(k, [...(porNumero.get(k) ?? []), d]);
     }
-    const existentes = new Map((await d1.consulta(`SELECT pedido_id, fonte, encontrado, previsao_original, finalizado, coletado_em, na_agencia_em, historico FROM rastreio WHERE pedido_id LIKE ${sqlValor(`${conf.prefixo}-%`)}`))
+    const existentes = new Map((await d1.consulta(`SELECT pedido_id, fonte, encontrado, previsao_original, finalizado, coletado_em, na_agencia_em, historico FROM rastreio WHERE ${sqlComecaCom('pedido_id', conf.prefixo)}`))
       .map((r) => [r.pedido_id, r]));
 
     const grupos = new Map();

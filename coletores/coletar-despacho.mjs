@@ -22,6 +22,9 @@ const COMPLETAR_NF_MAX = 100;
 // Mesma janela da tela da Expedição (JANELA_DIAS em functions/api/pedidos/expedicao.js).
 const COMPLETAR_NF_DIAS = 15;
 const COMPLETAR_RASTREIO_DIAS = 3;
+// Devoluções: a consulta lê milhares de linhas, então roda a cada meia hora (folga de 2 min para a rodada não escorregar).
+const DEVOLUCOES_MIN = 30;
+const FONTE_DEVOLUCOES = 'interno:devolucoes';
 
 export const STATUS_ABERTOS = [
   'order-created', 'order-accepted', 'on-order-completed', 'payment-pending',
@@ -182,13 +185,18 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
     // faturados dos últimos 3 dias (canal que nunca manda código não fica relido 15 dias nem toma a vez da NF).
     // Falhas contadas à parte: não derrubam a coleta.
     const noHistorico = new Set(historico.map((h) => h.pedido_id));
-    const semNf = (await d1.consulta(`SELECT h.pedido_id FROM despacho_historico h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
-      WHERE (h.nf IS NULL OR (h.rastreio_codigo IS NULL AND h.faturado >= ? AND r.coletado_em IS NULL
-          AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado'))) AND h.dia >= ?
+    // h primeiro filtra só pelo histórico (sem ler o rastreio de cada pedido dos 15 dias).
+    const semNf = (await d1.consulta(`WITH h AS MATERIALIZED (
+        SELECT pedido_id, nf, faturado FROM despacho_historico
+        WHERE dia >= ? AND (nf IS NULL OR (rastreio_codigo IS NULL AND faturado >= ?))
+      )
+      SELECT h.pedido_id FROM h LEFT JOIN rastreio r ON r.pedido_id = h.pedido_id
+      WHERE h.nf IS NULL OR (r.coletado_em IS NULL
+          AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado'))
       ORDER BY h.nf IS NULL DESC,
         (r.coletado_em IS NULL AND COALESCE(r.situacao, '') NOT IN ('transito', 'saiu', 'entregue', 'cancelado')) DESC,
         h.faturado DESC LIMIT ?`,
-      [iso(agoraMs - COMPLETAR_RASTREIO_DIAS * DIA_MS), diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), COMPLETAR_NF_MAX]))
+      [diaLocal(iso(agoraMs - COMPLETAR_NF_DIAS * DIA_MS), cfg.fusoHoras), iso(agoraMs - COMPLETAR_RASTREIO_DIAS * DIA_MS), COMPLETAR_NF_MAX]))
       .map((r) => r.pedido_id).filter((id) => !noHistorico.has(id));
     const completados = semNf.length
       ? await abrir(vtex, semNf.map((orderId) => ({ orderId })), { usarResumo: false, stats: { tentativas: 0, falhas: 0 }, log })
@@ -211,9 +219,13 @@ export async function rodarDespacho({ agoraMs, segredos = [] }, deps) {
 
     // Devolução depois de faturar (nota de entrada na OMS): bloco à parte, a falha só avisa e o despacho segue gravado.
     try {
-      const dev = await conferirDevolucoes({ agoraMs }, { vtex, d1, log });
-      await aplicar(`${dev.sql.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
-      log(`Devoluções: ${dev.conferidos} conferidos, ${dev.total} totais, ${dev.parcial} parciais${dev.falhas ? `, ${dev.falhas} falhas` : ''}`);
+      const [ultima] = await d1.consulta('SELECT ultimo_ok FROM coletas WHERE fonte = ?', [FONTE_DEVOLUCOES]);
+      if (!ultima?.ultimo_ok || agoraMs - Date.parse(ultima.ultimo_ok) >= (DEVOLUCOES_MIN - 2) * 60_000) {
+        const dev = await conferirDevolucoes({ agoraMs }, { vtex, d1, log });
+        await aplicar(`${dev.sql.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
+        await registrarColeta(d1, { fonte: FONTE_DEVOLUCOES, quando, ok: 1, registros: dev.conferidos, erro: null });
+        log(`Devoluções: ${dev.conferidos} conferidos, ${dev.total} totais, ${dev.parcial} parciais${dev.falhas ? `, ${dev.falhas} falhas` : ''}`);
+      }
     } catch (e) {
       log(`Aviso: devoluções puladas (${limparErro(e, segredos).split('\n')[0].slice(0, 80)}).`);
     }

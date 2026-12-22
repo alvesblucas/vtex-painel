@@ -7,7 +7,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
+import { upsertSql, sqlValor, sqlComecaCom, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarAmazon } from './amazon.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
@@ -69,7 +69,7 @@ export async function rodarAmazon({ agoraMs, segredos = [], orcamentoMs = 60_000
 
     // 2) Despacho (só faturados) e linhas já gravadas.
     const despacho = new Map();
-    for (const d of await d1.consulta(`SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE pedido_id LIKE 'MZN-%' AND dia >= ${sqlValor(diaLocal(agoraMs - DESPACHO_DIAS * DIA_MS, fuso))}`)) {
+    for (const d of await d1.consulta(`SELECT pedido_id, marketplace, faturado, prazo FROM despacho_historico WHERE ${sqlComecaCom('pedido_id', 'MZN')} AND dia >= ${sqlValor(diaLocal(agoraMs - DESPACHO_DIAS * DIA_MS, fuso))}`)) {
       const m = ID.exec(d.pedido_id);
       if (m) despacho.set(m[1], d);
     }

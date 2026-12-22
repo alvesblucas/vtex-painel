@@ -6,7 +6,7 @@ import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { carregarConfig } from './config.mjs';
-import { upsertSql, sqlValor, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
+import { upsertSql, sqlValor, sqlComecaCom, criarD1Rest, aplicarComRetentativa, upsertComCarimboSql } from './d1.mjs';
 import { criarRaia } from './raia.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
@@ -61,7 +61,7 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
     }
 
     // 2) Ligação RD -> VTEX pelo despacho (só faturados), e o que já foi gravado antes.
-    const despacho = await d1.consulta(`SELECT pedido_id, marketplace, faturado FROM despacho_historico WHERE pedido_id LIKE ${sqlValor(`${conf.prefixo}-%`)}`);
+    const despacho = await d1.consulta(`SELECT pedido_id, marketplace, faturado FROM despacho_historico WHERE ${sqlComecaCom('pedido_id', conf.prefixo)}`);
     const porNumero = new Map();
     for (const d of despacho) {
       // Sufixo de desmembramento (-01, -02) sai; a Raia na VTEX costuma vir sem ele (RDM-<n>).
