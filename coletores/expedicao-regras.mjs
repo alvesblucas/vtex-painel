@@ -59,8 +59,15 @@ export function rastreioDoFaturado(p) {
   return codigo || link ? { codigo, link } : null;
 }
 
+// Transportadora "vtex:fob_<doca>" é o nome interno da doca na VTEX, não quem leva: vale a do rastreio do canal.
+const nomeDaDoca = (t) => /^vtex:/i.test(String(t ?? '').trim());
+function transportadoraDoPedido(p) {
+  if (!nomeDaDoca(p.transportadora)) return p.transportadora ?? null;
+  return textoValido(p.ras_transportadora) ?? (DBA.test(String(p.pedido_id ?? '')) ? 'Amazon' : null);
+}
+
 const base = (p) => ({
-  pedido_id: p.pedido_id, marketplace: p.marketplace, nf: p.nf ?? null, transportadora: p.transportadora ?? null,
+  pedido_id: p.pedido_id, marketplace: p.marketplace, nf: p.nf ?? null, transportadora: transportadoraDoPedido(p),
   prazo: p.prazo ?? null, magalu14h: false, devolucao: p.devolucao === 'parcial' ? 'parcial' : null,
   rastreio: rastreioDoFaturado(p),
 });
