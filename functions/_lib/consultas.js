@@ -313,6 +313,7 @@ export async function expedicaoFaturados(db, desdeDia) {
     .prepare(
       `SELECT h.pedido_id, h.marketplace, h.compra, h.prazo, h.prazo_fonte, h.faturado,
               COALESCE(h.nf, r.nf) AS nf, COALESCE(h.transportadora, r.transportadora) AS transportadora,
+              r.transportadora AS ras_transportadora,
               r.situacao AS ras_situacao, r.coletado_em, r.fonte, r.na_agencia_em,
               r.estado AS ras_estado, r.noites_sem_baixa, r.previsao, r.nf_emissao, d.tipo AS devolucao,
               h.rastreio_codigo, h.rastreio_link, r.link AS ras_link, r.codigo AS ras_codigo

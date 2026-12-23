@@ -303,3 +303,12 @@ test('rastreio: entrega do canal (Amazon DBA, Raia) ignora o pacote da VTEX que 
   assert.deepEqual(rastreioDoFaturado({ ...raia, rastreio_codigo: null, rastreio_link: 'https://t.x/2' }), { codigo: null, link: 'https://t.x/2' });
   assert.deepEqual(rastreioDoFaturado({ ...falso, pedido_id: 'VNC-1', fonte: 'bisturi_express' }), { codigo: '408080', link: loja });
 });
+
+test('transportadora: nome da doca da VTEX (vtex:fob_…) dá lugar à do canal', () => {
+  const doca = 'vtex:fob_1e6b1ee';
+  assert.equal(fat({ pedido_id: 'MZN-1_DBA', transportadora: doca, ras_transportadora: 'Amazon' }).transportadora, 'Amazon');
+  assert.equal(fat({ pedido_id: 'MZN-1_DBA', transportadora: doca, ras_transportadora: null }).transportadora, 'Amazon');
+  assert.equal(fat({ pedido_id: 'RDM-1', fonte: 'raia', transportadora: doca, ras_transportadora: 'Total Express' }).transportadora, 'Total Express');
+  assert.equal(fat({ pedido_id: 'RDM-1', transportadora: doca }).transportadora, null);
+  assert.equal(fat({ transportadora: 'BISTURI EXPRESS RJ', ras_transportadora: 'Outra' }).transportadora, 'BISTURI EXPRESS RJ');
+});
