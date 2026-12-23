@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ETAPAS, linhaDoAberto, linhaDoFaturado, ordenar, contarEtapas } from '../coletores/expedicao-regras.mjs';
+import { ETAPAS, linhaDoAberto, rastreioDoFaturado, linhaDoFaturado, ordenar, contarEtapas } from '../coletores/expedicao-regras.mjs';
 
 const AGORA = Date.parse('2026-12-15T15:00:00Z'); // terça 12:00 local
 const FUSO = -3;
@@ -287,4 +287,19 @@ test('aguardando liberação: cinza, sem prazo, sem alerta, fora das contagens e
   assert.equal(c.a_faturar, 1);
   assert.equal(c.pendentes, 1);
   assert.equal(c.alertas, 0);
+});
+
+test('rastreio: entrega do canal (Amazon DBA, Raia) ignora o pacote da VTEX que só repete a NF', () => {
+  const loja = 'http://rastreamento.loja.com.br/#/tracking/408080';
+  const falso = { nf: '408080', rastreio_codigo: '408080', rastreio_link: loja };
+  const sc = 'https://sellercentral.amazon.com.br/orders-v3/order/1';
+  const dba = { ...falso, pedido_id: 'MZN-1_DBA' };
+  assert.deepEqual(rastreioDoFaturado({ ...dba, fonte: 'amazon', ras_codigo: 'TBR1', ras_link: sc }), { codigo: 'TBR1', link: sc });
+  assert.equal(rastreioDoFaturado({ ...dba, fonte: null }), null);
+  const raia = { ...falso, pedido_id: 'RDM-1', fonte: 'raia' };
+  assert.deepEqual(rastreioDoFaturado({ ...raia, ras_link: 'https://t.x/1' }), { codigo: null, link: 'https://t.x/1' });
+  assert.equal(rastreioDoFaturado(raia), null);
+  // Link de verdade na VTEX continua valendo; na entrega da loja, a NF é mesmo o código.
+  assert.deepEqual(rastreioDoFaturado({ ...raia, rastreio_codigo: null, rastreio_link: 'https://t.x/2' }), { codigo: null, link: 'https://t.x/2' });
+  assert.deepEqual(rastreioDoFaturado({ ...falso, pedido_id: 'VNC-1', fonte: 'bisturi_express' }), { codigo: '408080', link: loja });
 });

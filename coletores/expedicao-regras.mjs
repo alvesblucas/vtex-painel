@@ -48,9 +48,14 @@ function tomDoPrazo(prazo, agoraMs, fuso) {
 // link, null.
 const linkValido = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
 const textoValido = (t) => (typeof t === 'string' && t.trim() ? t.trim() : null);
+// Quando quem entrega é o canal (Amazon DBA, Raia), pacote da VTEX com a NF no lugar do código é da transportadora da
+// loja (cadastro trocado): código e link dele não valem.
 export function rastreioDoFaturado(p) {
-  const codigo = textoValido(p.rastreio_codigo) ?? textoValido(p.ras_codigo);
-  const link = linkValido(p.rastreio_link) ?? linkValido(p.ras_link);
+  const doCanal = DBA.test(String(p.pedido_id ?? '')) || p.fonte === 'raia';
+  const codigoVtex = textoValido(p.rastreio_codigo);
+  const trocado = doCanal && codigoVtex !== null && codigoVtex === textoValido(p.nf);
+  const codigo = (trocado ? null : codigoVtex) ?? textoValido(p.ras_codigo);
+  const link = (trocado ? null : linkValido(p.rastreio_link)) ?? linkValido(p.ras_link);
   return codigo || link ? { codigo, link } : null;
 }
 
