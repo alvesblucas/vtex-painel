@@ -195,3 +195,10 @@ test('conciliação: mês, base e item vão e voltam pela URL; valor inválido �
   assert.deepEqual([r.sub, r.mes, r.base, r.item], ['marketplaces', undefined, undefined, undefined]);
   assert.equal(lerHash('#vendas?mes=2026-12', HOJE).mes, undefined);
 });
+
+test('conciliação: período personalizado vai e volta pela URL e vale mais que o mês', () => {
+  const h = montarHash('conciliacao', filtrosPadrao(HOJE), 'marketplaces', { mes: '2026-12', ini: '2026-12-10', fim: '2026-12-15' });
+  const l = lerHash(h, HOJE);
+  assert.deepEqual([l.ini, l.fim, l.mes], ['2026-12-10', '2026-12-15', undefined]);
+  assert.equal(lerHash('#conciliacao?ini=2026-12-15&fim=2026-12-10', HOJE).ini, undefined);
+});

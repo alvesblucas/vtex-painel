@@ -1,6 +1,6 @@
 // Conciliação: fechamento mensal dos marketplaces (Marketplaces) e do frete por transportadora (Transportadoras).
 // Resumo do mês, detalhe do canal ou da transportadora, conferência por linha ou por lista colada e Excel.
-import { hojeLocal, montarHash } from '../estado.js';
+import { diasEntre, diaValido, hojeLocal, montarHash } from '../estado.js';
 import { brl, dm, dma, esc, int, pill, quando } from '../ui.js';
 import { bloco, cartoesEsqueleto, estrutura, htmlSubAbas, pintarFileira, semDados } from './comum.js';
 import { abrirModal } from './modal.js';
@@ -12,6 +12,7 @@ const LOTE = 100; // o servidor aceita corpo de até 10 KB
 const VELHO_MS = 26 * 3_600_000; // a coleta roda duas vezes por dia
 const CANCELADOS = 'Cancelados'; // item especial: lista dos cancelados do mês
 const POR_PAGINA = 100;
+const DIAS_MAX = 92; // mesmo limite do servidor
 const LISTA_MAX = 3000;
 const soma = (l, k) => l.reduce((s, x) => s + (x[k] ?? 0), 0);
 const plural = (n, um, varios) => `${int(n)} ${n === 1 ? um : varios}`;
@@ -21,12 +22,26 @@ export function mesAnterior(mes) {
   const [a, m] = mes.split('-').map(Number);
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
 }
+const fimDoMes = (mes) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10);
 // O mês de abertura é o último fechado; a lista vai do mês atual até 12 meses para trás.
 export function mesesDaLista(hoje, incluir = '') {
   const lista = [hoje.slice(0, 7)];
   while (lista.length < 13) lista.push(mesAnterior(lista.at(-1)));
   if (incluir && !lista.includes(incluir)) lista.push(incluir);
   return lista.sort().reverse();
+}
+
+// Período da tela: o personalizado da URL ou um mês inteiro (o último fechado, se a URL não disser).
+export function periodoDaRota({ mes, ini, fim } = {}, hoje) {
+  if (ini && fim && !erroPeriodo(ini, fim, hoje)) return { de: ini, ate: fim, rotulo: ini === fim ? dma(ini) : `${dma(ini)} a ${dma(fim)}`, arquivo: `${ini}-a-${fim}` };
+  const m = mes && mes <= hoje.slice(0, 7) ? mes : mesAnterior(hoje.slice(0, 7));
+  return { mes: m, de: `${m}-01`, ate: `${m}-31`, rotulo: nomeMes(m), arquivo: m };
+}
+export function erroPeriodo(de, ate, hoje) {
+  if (!diaValido(de) || !diaValido(ate)) return 'Preencha as duas datas.';
+  if (de > ate) return 'A data inicial é depois da final.';
+  if (de > hoje) return 'A data inicial ainda não chegou.';
+  return diasEntre(de, ate) > DIAS_MAX ? `Escolha um período de até ${DIAS_MAX} dias.` : '';
 }
 
 // Mesma regra de functions/_lib/numero-pedido.js (o navegador não alcança aquela pasta).
@@ -43,10 +58,10 @@ const notas = (l) => String(l.nf ?? '').split(', ').filter(Boolean);
 const dataBase = (l, base) => (base === 'nota' ? l.nf_em : l.dia);
 
 /**
- * Separa o que a lista achou. Só entra em `marcar` o pedido do mês aberto, não cancelado, ainda não conferido e achado
+ * Separa o que a lista achou. Só entra em `marcar` o pedido do período aberto, não cancelado, ainda não conferido e achado
  * por um número que aponta para um único pedido.
  */
-export function classificarLista(itens, linhas, { mes, base }) {
+export function classificarLista(itens, linhas, { de, ate, base }) {
   const r = { marcar: [], conferidos: [], outroMes: [], cancelados: [], ambiguos: [], semDados: [], naoAchados: [] };
   const vistos = new Set();
   for (const item of itens) {
@@ -58,7 +73,7 @@ export function classificarLista(itens, linhas, { mes, base }) {
     if (vistos.has(l.id)) continue; // a nota e o pedido da mesma venda na lista
     vistos.add(l.id);
     if (l.cancelado) r.cancelados.push(l);
-    else if (dataBase(l, base)?.slice(0, 7) !== mes) r.outroMes.push(l);
+    else if (!(dataBase(l, base) >= de && dataBase(l, base) <= ate)) r.outroMes.push(l);
     else if (l.conferido) r.conferidos.push(l);
     else if (l.sem_dados) r.semDados.push(l);
     else r.marcar.push(l);
@@ -142,7 +157,7 @@ export function resultadoLista(r, repetidos, visao) {
   const nomes = (l) => l.map((x) => (typeof x === 'string' ? x : `${x.nf || 'sem nota'} (${x.id})`)).join(', ');
   const grupo = (titulo, l) => (l.length ? `<details class="conc-grupo"><summary>${esc(titulo)}: <strong>${int(l.length)}</strong></summary><p>${esc(nomes(l))}</p></details>` : '');
   return `<p class="conc-achados"><strong>${esc(textoLote(r.marcar, visao))}</strong> para marcar como ${r.marcar.length === 1 ? 'conferido' : 'conferidos'}.</p>
-    ${grupo('Não encontrados', r.naoAchados)}${grupo('De outro mês (não serão marcados)', r.outroMes)}${grupo('Cancelados (não serão marcados)', r.cancelados)}${grupo('Número com mais de um pedido (marque na linha)', r.ambiguos)}${grupo('Ainda sem os dados da nota (não serão marcados)', r.semDados)}${grupo('Já estavam conferidos', r.conferidos)}
+    ${grupo('Não encontrados', r.naoAchados)}${grupo('De fora do período (não serão marcados)', r.outroMes)}${grupo('Cancelados (não serão marcados)', r.cancelados)}${grupo('Número com mais de um pedido (marque na linha)', r.ambiguos)}${grupo('Ainda sem os dados da nota (não serão marcados)', r.semDados)}${grupo('Já estavam conferidos', r.conferidos)}
     ${repetidos ? `<p class="muted">${plural(repetidos, 'número repetido', 'números repetidos')} na lista.</p>` : ''}`;
 }
 
@@ -176,25 +191,32 @@ export async function render(el, ctx) {
     el.innerHTML = '<div class="view"><div class="estado">Esta aba mostra valores. Peça ao administrador para liberar.</div></div>';
     return;
   }
-  const mes = rota.mes && rota.mes <= hoje.slice(0, 7) ? rota.mes : mesAnterior(hoje.slice(0, 7));
+  const periodo = periodoDaRota(rota, hoje);
+  const { mes } = periodo;
+  const daApi = mes ? { mes } : { de: periodo.de, ate: periodo.ate };
   const base = rota.base ?? 'pedido';
   const item = rota.item ?? '';
   const verCancelados = visao === 'marketplaces' && item === CANCELADOS;
   const ouvir = (alvo, tipo, f) => alvo.addEventListener(tipo, f, { signal: ctx.signal }); // a estrutura pode ser reaproveitada
-  const extras = (o = {}) => ({ mes, base, item, ...o });
+  const extras = (o = {}) => ({ ...(mes ? { mes } : { ini: periodo.de, fim: periodo.ate }), base, item, ...o });
   const link = (nome, sub = visao) => montarHash('conciliacao', ctx.filtros, sub, extras({ item: nome }));
   const subs = [{ id: 'marketplaces', rotulo: 'Marketplaces', href: link('', 'marketplaces') }, { id: 'transportadoras', rotulo: 'Transportadoras', href: link('', 'transportadoras') }];
-  const { raiz } = estrutura(el, encodeURIComponent(`conciliacao-${visao}-${mes}-${base}-${item}`), `
+  const { raiz } = estrutura(el, encodeURIComponent(`conciliacao-${visao}-${periodo.arquivo}-${base}-${item}`), `
     <div data-b="subabas">${htmlSubAbas('conciliacao', subs, visao)}</div>
     <div class="ferramentas-estoque">
-      <label class="filtro-select"><span class="filtro-rotulo">Mês</span><select data-b="mes">${mesesDaLista(hoje, mes).map((m) => `<option value="${m}"${m === mes ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label>
+      <label class="filtro-select"><span class="filtro-rotulo">Período</span><select data-b="mes"><option value=""${mes ? '' : ' selected'}>Personalizado…</option>${mesesDaLista(hoje, mes).map((m) => `<option value="${m}"${m === mes ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label>
+      <form class="conc-periodo" data-b="periodo"${mes ? ' hidden' : ''}>
+        <input class="input" type="date" name="de" aria-label="De" max="${hoje}" value="${periodo.de}"> a
+        <input class="input" type="date" name="ate" aria-label="Até" value="${mes && periodo.ate > hoje ? hoje : mes ? fimDoMes(mes) : periodo.ate}">
+        <button type="submit" class="btn">Buscar</button><span class="erro-form" role="alert"></span>
+      </form>
       <label class="filtro-select"><span class="filtro-rotulo">Pela data</span><select data-b="base"><option value="pedido">do pedido</option><option value="nota"${base === 'nota' ? ' selected' : ''}>da nota</option></select></label>
       <span class="sub muted" data-b="atualizado"></span>
       <button type="button" class="btn" data-b="colar">Conferir por lista</button>
-      <button type="button" class="btn primario" data-b="excel">Baixar Excel do mês</button>
+      <button type="button" class="btn primario" data-b="excel">Baixar Excel</button>
     </div>
     <div data-b="avisos" class="conc-avisos" role="status"></div>
-    ${item ? '' : `<section class="secao" aria-label="Resumo do mês" data-b="cartoes">${cartoesEsqueleto(4, 's3')}</section>`}
+    ${item ? '' : `<section class="secao" aria-label="Resumo do período" data-b="cartoes">${cartoesEsqueleto(4, 's3')}</section>`}
     <section class="card secao">
       ${item ? `<div class="conc-topo"><a class="btn" href="${esc(link(''))}">← Voltar</a><h2>${esc(item)}</h2><span class="muted" data-b="soma"></span></div>
       <div class="ferramentas-estoque">
@@ -213,14 +235,14 @@ export async function render(el, ctx) {
   const paginas = async (o) => {
     const saida = [];
     for (let p = 1; ; p++) {
-      const q = new URLSearchParams({ mes, base, pagina: String(p), ...o });
+      const q = new URLSearchParams({ ...daApi, base, pagina: String(p), ...o });
       const r = await ctx.api(`/api/conciliacao/pedidos?${q}`);
       saida.push(...r.linhas);
       if (!r.mais) return saida;
     }
   };
   const linhasDoItem = () => paginas(verCancelados ? { visao, cancelados: '1' } : { visao, item });
-  const lerResumo = async () => { resumo = await ctx.api(`/api/conciliacao?${new URLSearchParams({ mes, base })}`); return resumo; };
+  const lerResumo = async () => { resumo = await ctx.api(`/api/conciliacao?${new URLSearchParams({ ...daApi, base })}`); return resumo; };
 
   // Grava em lotes. Devolve quantos foram gravados; se um lote falhar, os anteriores valem e o erro diz quantos.
   const visto = (l) => [l.id, l.total, l.frete, l.devolucao, l.valor_devolvido];
@@ -244,9 +266,9 @@ export async function render(el, ctx) {
   const avisosDosDados = (d, v) => {
     const a = [];
     const semDado = soma(d[v], 'sem_dados') + d.fora_sem_dados[v];
-    if (d.em_andamento) a.push(`O mês de ${nomeMes(mes)} ainda está em andamento: os números mudam até o fim do mês.`);
+    if (d.em_andamento) a.push(mes ? `O mês de ${nomeMes(mes)} ainda está em andamento: os números mudam até o fim do mês.` : 'O período inclui o dia de hoje: os números ainda mudam.');
     if (semDado) a.push(`${plural(semDado, 'pedido ainda não tem', 'pedidos ainda não têm')} os dados da nota lidos${base === 'nota' ? ': o total pode estar incompleto' : ''}.`);
-    if (d.fora_sem_nota && v === 'marketplaces') a.push(`${plural(d.fora_sem_nota, 'pedido feito', 'pedidos feitos')} neste mês ainda sem nota: não entram pela data da nota.`);
+    if (d.fora_sem_nota && v === 'marketplaces') a.push(`${plural(d.fora_sem_nota, 'pedido feito', 'pedidos feitos')} no período ainda sem nota: não entram pela data da nota.`);
     for (const [k, nome] of [['pedidos', 'dos pedidos'], ['notas', 'das notas e devoluções'], ['canal', 'dos valores do canal']]) {
       const f = d.atualizado[k];
       const de = f?.ate ? `a última completa é de ${quando(f.ate, fuso)}` : 'ainda não houve uma completa';
@@ -275,7 +297,7 @@ export async function render(el, ctx) {
     b('soma').textContent = `${plural(vivos.length, 'pedido', 'pedidos')} · ${visao === 'transportadoras' ? 'frete ' : ''}${brl(soma(vivos, visao === 'transportadoras' ? 'frete' : 'total'))}${verCancelados ? '' : ` · ${int(vivos.filter((l) => l.conferido).length)} conferidos`}`;
     b('todos').disabled = !faltam.length;
     b('todos').textContent = faltam.length ? `Conferir ${lista.length === linhas.length ? 'todos' : 'os filtrados'} (${int(faltam.length)})` : 'Nada a conferir';
-    if (!lista.length) { semDados(b('lista'), linhas.length ? 'Nada encontrado com esse filtro.' : 'Nenhum pedido neste mês.'); return; }
+    if (!lista.length) { semDados(b('lista'), linhas.length ? 'Nada encontrado com esse filtro.' : 'Nenhum pedido no período.'); return; }
     const liquido = linhas.some((l) => l.liquido != null);
     const cab = visao === 'marketplaces'
       ? ['Data', 'Pedido', 'Nota', ['Produtos'], ['Frete'], ['Total'], ...(liquido ? [['Líquido']] : []), 'Situação', '']
@@ -302,7 +324,7 @@ export async function render(el, ctx) {
     if (item) { linhas = l; pintarDetalhe(); } else {
       pintarFileira(b('cartoes'), cartoes(d, visao), 's3');
       if (d[visao].length) b('lista').innerHTML = (visao === 'marketplaces' ? tabelaMarketplaces : tabelaTransportadoras)(d[visao], link);
-      else semDados(b('lista'), 'Nenhum pedido neste mês.');
+      else semDados(b('lista'), 'Nenhum pedido no período.');
     }
     pintarNota();
   };
@@ -348,7 +370,7 @@ export async function render(el, ctx) {
     const caixa = document.createElement('div');
     caixa.className = 'modal-fundo';
     caixa.innerHTML = `<div class="dialogo conc-modal" role="dialog" aria-modal="true" aria-labelledby="conc-t"><h2 id="conc-t">Conferir por lista</h2>
-      <p class="muted">Cole as notas ou os pedidos do extrato ${visao === 'transportadoras' ? 'da transportadora' : 'do marketplace'}, um por linha. Vale para ${esc(nomeMes(mes))}, em ${visao === 'transportadoras' ? 'todas as transportadoras' : 'todos os canais'}.</p>
+      <p class="muted">Cole as notas ou os pedidos do extrato ${visao === 'transportadoras' ? 'da transportadora' : 'do marketplace'}, um por linha. Vale para ${esc(periodo.rotulo)}, em ${visao === 'transportadoras' ? 'todas as transportadoras' : 'todos os canais'}.</p>
       <textarea class="input" rows="7" aria-label="Notas ou pedidos"></textarea><div data-r></div><p class="erro-form" role="alert"></p>
       <div class="dialogo-pe"><button type="button" class="btn" data-nao>Fechar</button><button type="button" class="btn" data-achar>Procurar</button><button type="button" class="btn primario" data-sim disabled>Marcar</button></div></div>`;
     let achados = [];
@@ -373,7 +395,7 @@ export async function render(el, ctx) {
           const r = await ctx.api('/api/conciliacao/buscar', null, { metodo: 'POST', corpo: { visao, numeros: validos.slice(i, i + LOTE) } });
           r.linhas.forEach((l) => mapa.set(l.id, l));
         }
-        const r = classificarLista(itens, [...mapa.values()], { mes, base });
+        const r = classificarLista(itens, [...mapa.values()], { ...periodo, base });
         achados = r.marcar;
         caixa.querySelector('[data-r]').innerHTML = resultadoLista(r, repetidos, visao);
         sim.disabled = !achados.length;
@@ -387,7 +409,18 @@ export async function render(el, ctx) {
     area.focus();
   };
 
-  ouvir(b('mes'), 'change', (ev) => ctx.irPara(extras({ mes: ev.target.value })));
+  ouvir(b('mes'), 'change', (ev) => {
+    b('periodo').hidden = ev.target.value !== '';
+    if (ev.target.value) ctx.irPara(extras({ ini: '', fim: '', mes: ev.target.value }));
+    else b('periodo').elements.de.focus();
+  });
+  ouvir(b('periodo'), 'submit', (ev) => {
+    ev.preventDefault();
+    const { de, ate } = b('periodo').elements;
+    const erro = erroPeriodo(de.value, ate.value, hoje);
+    b('periodo').querySelector('.erro-form').textContent = erro;
+    if (!erro) ctx.irPara(extras({ ini: de.value, fim: ate.value }));
+  });
   ouvir(b('base'), 'change', (ev) => ctx.irPara(extras({ base: ev.target.value })));
   ouvir(b('colar'), 'click', (ev) => abrirLista(ev.currentTarget));
   ouvir(b('excel'), 'click', async (ev) => {
@@ -400,7 +433,7 @@ export async function render(el, ctx) {
         lerResumo(), paginas({ visao: 'marketplaces' }), paginas({ visao: 'transportadoras' }), paginas({ visao: 'marketplaces', cancelados: '1' }),
       ]);
       const atualizado = d.atualizado.pedidos?.ate ? quando(d.atualizado.pedidos.ate, fuso) : 'data desconhecida';
-      baixarXlsx(`conciliacao-${mes}${base === 'nota' ? '-data-da-nota' : ''}`, await criarXlsx(abasDoExcel({ titulo: `Conciliação de ${nomeMes(mes)}`, base, atualizado, resumo: d, avisos: avisosDosDados(d, 'transportadoras').concat(avisosDosDados(d, 'marketplaces')).filter((x, i, l) => l.indexOf(x) === i), marketplaces, transportadoras, cancelados })));
+      baixarXlsx(`conciliacao-${periodo.arquivo}${base === 'nota' ? '-data-da-nota' : ''}`, await criarXlsx(abasDoExcel({ titulo: `Conciliação de ${periodo.rotulo}`, base, atualizado, resumo: d, avisos: avisosDosDados(d, 'transportadoras').concat(avisosDosDados(d, 'marketplaces')).filter((x, i, l) => l.indexOf(x) === i), marketplaces, transportadoras, cancelados })));
       botao.textContent = rotulo;
     } catch {
       botao.textContent = 'Falhou. Baixar de novo';

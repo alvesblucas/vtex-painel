@@ -238,3 +238,15 @@ test('observação: CPF e telefone são mascarados antes de gravar', async () =>
   assert.equal(r.corpo.obs, 'ligar *** CLI2026000194');
   assert.ok(!(await db.prepare('SELECT depois FROM auditoria').first()).depois.includes('9999-9999'));
 });
+
+test('período personalizado: soma só os dias pedidos (os dois incluídos), cruza meses e valida', async () => {
+  const db = await banco();
+  for (const [i, dia] of ['2026-11-28', '2026-11-29', '2026-12-02', '2026-12-03'].entries()) await pedido(db, `AAA-${i}`, { dia });
+  const q = 'de=2026-11-29&ate=2026-12-02';
+  assert.equal((await pedir(db, `/api/conciliacao?${q}`, resumo)).corpo.marketplaces[0].pedidos, 2);
+  assert.deepEqual((await pedir(db, `/api/conciliacao/pedidos?${q}&visao=marketplaces`, pedidos)).corpo.linhas.map((l) => l.id), ['AAA-1', 'AAA-2']);
+  for (const [de, ate, status] of [['2026-10-06', '2027-01-05', 200], ['2026-10-05', '2027-01-05', 400], ['2026-12-02', '2026-12-01', 400], ['2026-02-30', '2026-03-01', 400], ['2027-02-01', '2027-02-02', 400]]) {
+    assert.equal((await pedir(db, `/api/conciliacao?de=${de}&ate=${ate}`, resumo)).status, status, de);
+  }
+  assert.equal((await pedir(db, '/api/conciliacao?de=2026-12-01', resumo)).status, 400);
+});

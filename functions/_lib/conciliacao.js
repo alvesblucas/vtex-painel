@@ -14,12 +14,27 @@ export function exigirConciliacao(context) {
   if (context.data.eu.verValores !== true) throw new ErroHttp(403, 'sem-permissao', 'Você não tem acesso aos valores.');
 }
 
-export function lerPeriodo(url, mesAtual) {
+const DIAS_MAX = 92; // período personalizado: até 3 meses
+const paraMs = (dia) => Date.parse(`${dia}T00:00:00Z`);
+function diaValido(s) {
+  const ms = /^20\d{2}-\d{2}-\d{2}$/.test(s ?? '') ? paraMs(s) : NaN;
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === s;
+}
+
+// Um mês (`mes=AAAA-MM`) ou um período qualquer (`de` e `ate`, os dois dias incluídos).
+export function lerPeriodo(url, hoje) {
   const mes = url.searchParams.get('mes') ?? '';
   const base = url.searchParams.get('base') ?? 'pedido';
-  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes) || mes > mesAtual) throw invalido('Mês inválido.');
+  const de = url.searchParams.get('de');
+  const ate = url.searchParams.get('ate');
   if (!['pedido', 'nota'].includes(base)) throw invalido('Base da data inválida.');
-  return { mes, base };
+  if (de !== null || ate !== null) {
+    if (!diaValido(de) || !diaValido(ate) || de > ate || de > hoje) throw invalido('Período inválido.');
+    if ((paraMs(ate) - paraMs(de)) / 86_400_000 >= DIAS_MAX) throw invalido(`Escolha um período de até ${DIAS_MAX} dias.`);
+    return { de, ate, base };
+  }
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes) || mes > hoje.slice(0, 7)) throw invalido('Mês inválido.');
+  return { mes, de: `${mes}-01`, ate: new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10), base };
 }
 
 export function lerVisao(v) {
@@ -40,15 +55,15 @@ const DE = (visao) => `FROM pedidos p LEFT JOIN conciliacao c ON c.pedido_id = p
 // Retirada sem frete não passa por transportadora; retirada com frete pago (pedido misto) entra.
 const DA_VISAO = { marketplaces: "p.canal <> 'Site'", transportadoras: "NOT (p.entrega = 'retirada' AND p.frete = 0)" };
 
-function doMes({ mes, base }) {
+function doPeriodo({ de, ate, base }) {
   const col = base === 'nota' ? 'c.nf_em' : 'p.dia';
-  return { sql: `${col} >= ? AND ${col} <= ?`, params: [`${mes}-01`, `${mes}-31`] };
+  return { sql: `${col} >= ? AND ${col} <= ?`, params: [de, ate] };
 }
 
 const todas = async (db, sql, params) => (await db.prepare(sql).bind(...params).all()).results;
 
 export async function resumo(db, periodo) {
-  const m = doMes(periodo);
+  const m = doPeriodo(periodo);
   const somas = `count(*) AS pedidos, SUM(${TOTAL} - p.frete) AS produtos, SUM(p.frete) AS frete, SUM(${TOTAL}) AS total,
     SUM(c.pedido_id IS NOT NULL AND c.nf IS NULL) AS sem_nota, SUM(c.devolucao IS NOT NULL) AS devolucoes, SUM(${CONFERIDO}) AS conferidos,
     SUM(${MUDOU}) AS mudaram, SUM(c.pedido_id IS NULL) AS sem_dados`;
@@ -90,7 +105,7 @@ const LIGA_CANAL = 'LEFT JOIN conciliacao_canal v ON v.pedido_id = p.id';
 
 // item: canal (Marketplaces) ou transportadora agrupada; vazio = todos. Uma linha a mais que a página diz se há próxima.
 export async function pedidosDoMes(db, periodo, { visao, item = '', cancelados = false, pagina = 1 }) {
-  const m = doMes(periodo);
+  const m = doPeriodo(periodo);
   const params = [...m.params];
   let filtro = '';
   if (item) {

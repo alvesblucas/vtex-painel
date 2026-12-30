@@ -114,17 +114,19 @@ function lerExpedicao(params) {
   return r;
 }
 
-// Conciliação guarda na URL o mês, a base da data (`base=nota`) e o canal ou a transportadora aberta (`item`).
+// Conciliação guarda na URL o mês ou o período (`ini` e `fim`), a base da data (`base=nota`) e o canal ou a transportadora aberta (`item`).
 function lerConciliacao(params) {
   const r = {};
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('mes') ?? '')) r.mes = params.get('mes');
+  const [ini, fim] = [params.get('ini'), params.get('fim')]; // período personalizado (vale mais que o mês)
+  if (diaValido(ini) && diaValido(fim) && ini <= fim) Object.assign(r, { ini, fim });
   if (params.get('base') === 'nota') r.base = 'nota';
   const item = (params.get('item') ?? '').trim();
   if (item) r.item = item;
   return r;
 }
 
-export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = '', alerta = false, mes = '', base = '', item = '' } = {}) {
+export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = '', alerta = false, mes = '', ini = '', fim = '', base = '', item = '' } = {}) {
   const params = new URLSearchParams();
   if (filtros.periodo === PERSONALIZADO) {
     params.append('de', filtros.de);
@@ -141,7 +143,10 @@ export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = ''
     if (tv) params.append('tv', '1');
   }
   if (aba === 'conciliacao') {
-    if (mes) params.append('mes', mes);
+    if (ini && fim) {
+      params.append('ini', ini);
+      params.append('fim', fim);
+    } else if (mes) params.append('mes', mes);
     if (base === 'nota') params.append('base', base);
     if (item) params.append('item', item);
   }
