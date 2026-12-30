@@ -197,3 +197,14 @@ test('pedido RDM sem sufixo na VTEX (RDM-<n>, como em produção) também liga',
   assert.equal(l.numero_mkt, 'RDM-261208696461');
   assert.equal(r.semLigacao, 0);
 });
+
+test('valores da conciliação: falha ao gravar não derruba o rastreio e fica registrada com ok = 0', async () => {
+  const { db, deps } = await montar({ porStatus: { 5: [TRANSF] }, despacho: [['RDM-261208696461-01']] });
+  const aplicar = deps.aplicar;
+  const consulta = deps.d1.consulta;
+  deps.d1.consulta = (s, p) => (s.includes('conciliacao_canal') || s.includes('json_each') ? Promise.reject(new Error('banco cheio')) : consulta(s, p));
+  deps.aplicar = aplicar;
+  const r = await rodar(deps);
+  assert.equal(r.gravados, 1);
+  assert.deepEqual({ ...(await db.prepare("SELECT ok, erro FROM coletas WHERE fonte = 'interno:conciliacao-raia'").first()) }, { ok: 0, erro: 'banco cheio' });
+});

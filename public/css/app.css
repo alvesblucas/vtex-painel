@@ -972,3 +972,34 @@ body.exp-tv .exp-tabela td { font-size: 20px; padding: 11px 12px; }
 body.exp-tv .exp-st { font-size: 16px; }
 body.exp-tv .exp-paginas { font-size: 18px; }
 body.exp-tv .exp .card-head .sub { font-size: 16px; margin-left: auto; }
+
+/* Conciliação */
+.conc-avisos p { margin: 0 0 8px; padding: 9px 12px; border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: 8px; font-size: 13px; color: var(--text-2); }
+.conc-tabela .detalhe { font-size: 12px; margin-top: 2px; }
+.conc-tabela td a { color: var(--text); text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 3px; }
+.conc-tabela td a:hover { text-decoration-color: currentColor; }
+.conc-tabela tfoot td { font-weight: 600; border-top: 1px solid var(--control); border-bottom: 0; }
+.conc-tabela tr.conferido td { opacity: .6; }
+.conc-tabela td.acao { text-align: right; white-space: nowrap; }
+.conc-tabela th, .conc-tabela td { padding-left: 8px; padding-right: 8px; }
+.conc-tabela.conc-detalhe th, .conc-tabela.conc-detalhe td { padding-left: 6px; padding-right: 6px; }
+.conc-tabela .btn-conferir { margin-left: 4px; padding: 0 8px; }
+.conc-tabela td.acao .conc-alerta { display: block; margin-bottom: 4px; }
+.conc-desc { font-family: var(--sans, inherit); font-size: 11px !important; }
+.conc-alerta { color: var(--warn); font-size: 12px; }
+.conc-motivo { min-width: 190px; }
+.conc-motivo, .conc-obs { max-width: 260px; white-space: normal; overflow-wrap: anywhere; color: var(--text-2); }
+.conc-obs { margin-left: auto; }
+.conc-prog { display: inline-block; vertical-align: middle; width: 44px; height: 6px; margin-right: 8px; border-radius: 99px; background: var(--raised); overflow: hidden; }
+.conc-prog i { display: block; height: 100%; background: var(--accent); }
+.conc-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 14px; }
+.conc-topo .btn { display: inline-flex; align-items: center; text-decoration: none; }
+.conc-topo h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.dialogo.conc-modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.conc-modal .erro-form { color: var(--bad); }
+.conc-modal .erro-form:empty { display: none; }
+.conc-modal textarea { width: 100%; height: auto; padding: 10px 12px; resize: vertical; font-family: var(--mono); font-size: 13px; }
+.conc-achados { margin: 12px 0 8px; }
+.conc-grupo { font-size: 13px; margin: 6px 0; }
+.conc-grupo summary { cursor: pointer; }
+.conc-grupo p { margin: 6px 0; max-height: 140px; overflow: auto; overflow-wrap: anywhere; color: var(--muted); }

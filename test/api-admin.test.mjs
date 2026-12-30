@@ -337,21 +337,21 @@ test('GET perfis com contagem de usuários', async () => {
   const r = await pedir(db, 'GET', '/api/admin/perfis', perfis);
   assert.equal(r.status, 200);
   const g = r.corpo.find((p) => p.id === 'gestao');
-  assert.deepEqual(g, { id: 'gestao', nome: 'Gestão', abas: ABAS, ver_valores: true, usuarios: 1 });
+  assert.deepEqual(g, { id: 'gestao', nome: 'Gestão', abas: ABAS.filter((a) => a !== 'conciliacao'), ver_valores: true, usuarios: 1 });
   assert.equal(r.corpo.find((p) => p.id === 'marketing').usuarios, 0);
-  assert.equal(r.corpo.length, 4);
+  assert.equal(r.corpo.length, 5);
 });
 
 test('POST perfil: cria, audita, duplicado 409, validação 400', async () => {
   const db = await banco();
-  const corpo = { id: 'financeiro', nome: 'Financeiro', abas: ['visao', 'vendas'], ver_valores: true };
+  const corpo = { id: 'expedicao', nome: 'Expedição', abas: ['visao', 'vendas'], ver_valores: true };
   const r = await pedir(db, 'POST', '/api/admin/perfis', perfis, { email: SUPER, corpo });
   assert.equal(r.status, 201);
-  const p = await db.prepare('SELECT * FROM perfis WHERE id = ?').bind('financeiro').first();
-  assert.deepEqual({ ...p, abas: JSON.parse(p.abas) }, { id: 'financeiro', nome: 'Financeiro', abas: ['visao', 'vendas'], ver_valores: 1 });
+  const p = await db.prepare('SELECT * FROM perfis WHERE id = ?').bind('expedicao').first();
+  assert.deepEqual({ ...p, abas: JSON.parse(p.abas) }, { id: 'expedicao', nome: 'Expedição', abas: ['visao', 'vendas'], ver_valores: 1 });
   const [a] = await linhasAuditoria(db);
   assert.equal(a.acao, 'perfil.criar');
-  assert.equal(a.alvo, 'financeiro');
+  assert.equal(a.alvo, 'expedicao');
   assert.equal(a.antes, null);
   assert.equal((await pedir(db, 'POST', '/api/admin/perfis', perfis, { email: SUPER, corpo })).status, 409);
   const ruins = [
@@ -367,7 +367,7 @@ test('R18: admin comum não cria nem edita perfil → 403 somente-super-admin, n
   const db = await banco();
   const antes = await db.prepare('SELECT * FROM perfis ORDER BY id').all();
   const post = await pedir(db, 'POST', '/api/admin/perfis', perfis, {
-    corpo: { id: 'financeiro', nome: 'Financeiro', abas: ['visao'], ver_valores: true },
+    corpo: { id: 'expedicao', nome: 'Expedição', abas: ['visao'], ver_valores: true },
   });
   assert.equal(post.status, 403);
   assert.equal(post.corpo.erro, 'somente-super-admin');
@@ -379,7 +379,7 @@ test('R18: admin comum não cria nem edita perfil → 403 somente-super-admin, n
     assert.equal(patch.status, 403, id);
     assert.equal(patch.corpo.erro, 'somente-super-admin');
   }
-  assert.equal(await db.prepare('SELECT id FROM perfis WHERE id = ?').bind('financeiro').first(), null);
+  assert.equal(await db.prepare('SELECT id FROM perfis WHERE id = ?').bind('expedicao').first(), null);
   assert.deepEqual((await db.prepare('SELECT * FROM perfis ORDER BY id').all()).results, antes.results);
   assert.equal((await linhasAuditoria(db)).length, 0);
   assert.equal((await pedir(db, 'GET', '/api/admin/perfis', perfis)).status, 200);

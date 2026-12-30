@@ -9,6 +9,9 @@
     ["E-mail", "email|newsletter", "i"],
     ["Instagram", "instagram|igshopping", "i"]
   ],
+  "transportadoras": [
+    ["Correios", "^(correios|sedex|pac)"]
+  ],
   "abas": ["visao", "vendas", "clientes"],
   "rastreio": { "semIntelipost": [] },
   "despacho": { "marketplaces": { "AAA": { "diasUteis": 1 } } },

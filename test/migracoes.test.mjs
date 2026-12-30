@@ -5,7 +5,8 @@ import { criarD1Falso } from './d1-falso.mjs';
 const TABELAS = ['mcp_uso', 'pedidos', 'itens', 'estoque_dia', 'estoque_lista', 'saude_dia', 'automacoes',
   'pedidos_alerta', 'avaliacoes', 'avaliacao_envio', 'outlet', 'coletas', 'perfis', 'usuarios', 'auditoria', 'opcoes',
   'despacho_aberto', 'despacho_historico', 'site_casos', 'site_resolvidos', 'site_resumo', 'site_conferidos',
-  'estoque_zerados', 'estoque_top', 'estoque_voltaram', 'compras_pedidos', 'rastreio'];
+  'estoque_zerados', 'estoque_top', 'estoque_voltaram', 'compras_pedidos', 'rastreio',
+  'conciliacao', 'conciliacao_canal', 'conciliacao_marcas', 'conciliacao_dias'];
 
 test('cria todas as tabelas', async () => {
   const db = await criarD1Falso();
@@ -27,6 +28,7 @@ test('perfis padrão', async () => {
   assert.deepEqual(obtido, {
     gestao: [['visao', 'vendas', 'clientes', 'estoque', 'pedidos', 'avaliacoes', 'precos', 'saude'], 1],
     marketing: [['visao', 'vendas', 'clientes', 'estoque', 'avaliacoes', 'precos', 'saude'], 1],
+    financeiro: [['conciliacao'], 1],
     compras: [['visao', 'estoque', 'avaliacoes', 'precos', 'saude'], 0],
     atendimento: [['visao', 'estoque', 'pedidos', 'avaliacoes', 'saude'], 0],
   });

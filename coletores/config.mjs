@@ -3,20 +3,20 @@ import { ABAS } from '../functions/_lib/abas.js';
 
 const ehObjeto = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function validarOrigens(origens, erros) {
+function validarOrigens(origens, erros, nome = 'origens') {
   if (!Array.isArray(origens)) {
-    erros.push('origens: deve ser uma lista de [nome, regex, flags?]');
+    erros.push(`${nome}: deve ser uma lista de [nome, regex, flags?]`);
     return;
   }
   origens.forEach((o, i) => {
     if (!Array.isArray(o) || typeof o[0] !== 'string' || typeof o[1] !== 'string') {
-      erros.push(`origens[${i}]: esperado [nome, regex, flags?]`);
+      erros.push(`${nome}[${i}]: esperado [nome, regex, flags?]`);
       return;
     }
     try {
       new RegExp(o[1], o[2]);
     } catch (e) {
-      erros.push(`origens["${o[0]}"]: regex inválida (${e.message})`);
+      erros.push(`${nome}["${o[0]}"]: regex inválida (${e.message})`);
     }
   });
 }
@@ -101,6 +101,7 @@ export function validarConfig(obj) {
   if (typeof o.fusoHoras !== 'number' || Number.isNaN(o.fusoHoras)) erros.push('fusoHoras: obrigatório (número, ex.: -3)');
   if (o.origens === undefined) erros.push('origens: obrigatório (lista)');
   else validarOrigens(o.origens, erros);
+  if (o.transportadoras !== undefined) validarOrigens(o.transportadoras, erros, 'transportadoras');
 
   const faturamento = { comFrete: true, statusExcluidos: ['canceled'], ...(ehObjeto(o.faturamento) ? o.faturamento : {}) };
   if (typeof faturamento.comFrete !== 'boolean') erros.push('faturamento.comFrete: deve ser booleano');
@@ -160,6 +161,7 @@ export function validarConfig(obj) {
     canalSite: o.canalSite ?? '1',
     afiliados: { ...afiliados },
     origens: o.origens.map((x) => [...x]),
+    transportadoras: (o.transportadoras ?? []).map((x) => [...x]),
     abas: [...abas],
     despacho: {
       marketplaces: Object.fromEntries(

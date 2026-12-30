@@ -6,6 +6,7 @@ const TRACOS = {
   clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
   estoque: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/>',
   pedidos: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  conciliacao: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 11l2 2 4-4"/>',
   avaliacoes: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   precos: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
   saude: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
@@ -29,7 +30,7 @@ export function icone(nome) {
 // Grupos da lateral, na ordem do menu.
 export const GRUPOS_ABAS = {
   principal: ['visao', 'vendas', 'clientes'],
-  operacao: ['estoque', 'pedidos', 'avaliacoes', 'precos', 'saude'],
+  operacao: ['estoque', 'pedidos', 'conciliacao', 'avaliacoes', 'precos', 'saude'],
   admin: ['usuarios'],
 };
 const TITULOS_GRUPOS = { principal: 'Principal', operacao: 'Operação', admin: 'Administração' };

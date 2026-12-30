@@ -10,6 +10,7 @@ import { upsertSql, sqlValor, sqlComecaCom, criarD1Rest, aplicarComRetentativa, 
 import { criarRaia } from './raia.mjs';
 import { registrarColeta, limparErro } from './coletar-pedidos.mjs';
 import { pastaTemporaria } from './coletar-travados.mjs';
+import { FONTE_RAIA, gravarValoresDaRaia } from './conciliacao-raia.mjs';
 import { linhaDaRaia, CANCELADO_STATUS, ENTREGUE_STATUS } from './raia-regras.mjs';
 
 const DIA_MS = 86_400_000;
@@ -104,6 +105,15 @@ export async function rodarRaia({ agoraMs, segredos = [], orcamentoMs = 60_000 }
     partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NOT NULL AND finalizado < ${sqlValor(iso(agoraMs - FINALIZADO_DIAS * DIA_MS))}`);
     partes.push(`DELETE FROM rastreio WHERE fonte = 'raia' AND finalizado IS NULL AND nf_emissao < ${sqlValor(iso(agoraMs - ABERTO_MAX_DIAS * DIA_MS))}`);
     await aplicar(`${partes.map((x) => x.replace(/;\s*$/, '')).join(';\n')};\n`);
+    // Aba Conciliação: comissão, taxas e líquido, da mesma lista. Bloco próprio: falha aqui não derruba o rastreio.
+    try {
+      const v = await gravarValoresDaRaia([...pedidos.values()], { d1, aplicar, prefixo: conf.prefixo, agoraMs });
+      if (v) log(`Raia, valores: ${v.gravados} gravados, ${v.semLigacao} sem ligação, ${v.divergentes} com líquido que não fecha.`);
+    } catch (e) {
+      const erro = limpar(e).split('\n')[0].slice(0, 200);
+      log(`Aviso: valores da Raia não gravados (${erro}).`);
+      await registrarColeta(d1, { fonte: FONTE_RAIA, quando: iso(agoraMs), ok: 0, registros: 0, erro }).catch(() => {});
+    }
     const ms = relogio() - inicio;
     await registrarColeta(d1, { fonte: 'raia', quando, ok: 1, registros: linhas.length, erro: null });
     const resumo = { lidos: pedidos.size, gravados: linhas.length, semLigacao, ms, incompleto };
