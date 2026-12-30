@@ -22,10 +22,10 @@ test('lista colada: separa, tira aspas e # e conta repetidos', () => {
 
 test('classificar: marca só o do mês, vivo, não conferido e sem ambiguidade; nota e pedido juntos contam uma vez', () => {
   const linhas = [l('AAA-1-01'), l('AAA-2', { nf: '20, 21' }), l('AAA-3', { nf: '30', cancelado: 1 }), l('AAA-4', { nf: '40', dia: '2026-11-30', nf_em: '2026-12-01' }), l('AAA-5', { nf: '50', conferido: 1 }), l('AAA-6', { nf: '60' }), l('BBB-7', { nf: '60' })];
-  const r = t.classificarLista(['10', 'AAA-1-01', '21', '30', '40', '50', '60', '99', '2'], linhas, { mes: '2026-12', base: 'pedido' });
+  const r = t.classificarLista(['10', 'AAA-1-01', '21', '30', '40', '50', '60', '99', '2'], linhas, { de: '2026-12-01', ate: '2026-12-31', base: 'pedido' });
   const ids = (k) => r[k].map((x) => x.id ?? x);
   assert.deepEqual([ids('marcar'), ids('cancelados'), ids('outroMes'), ids('conferidos'), ids('ambiguos'), ids('naoAchados')], [['AAA-1-01', 'AAA-2'], ['AAA-3'], ['AAA-4'], ['AAA-5'], ['60'], ['99']]);
-  assert.deepEqual(t.classificarLista(['40'], linhas, { mes: '2026-12', base: 'nota' }).marcar.map((x) => x.id), ['AAA-4']);
+  assert.deepEqual(t.classificarLista(['40'], linhas, { de: '2026-12-01', ate: '2026-12-31', base: 'nota' }).marcar.map((x) => x.id), ['AAA-4']);
 });
 
 test('filtros e busca sem acento', () => {
@@ -53,4 +53,16 @@ test('resumos: totais, coluna do líquido só quando existe, link do canal escap
   assert.ok(!t.tabelaMarketplaces([m('A')], () => '#').includes('Líquido'));
   assert.match(t.tabelaTransportadoras([{ ...m('T'), pedidos_site: 1, frete_site: 10, varias: 1 }], () => '#'), /1 pedido com mais de uma transportadora/);
   assert.equal(t.textoLote([l('A'), l('B')], 'transportadoras'), '2 pedidos, R$ 0,40 de frete');
+});
+
+test('período personalizado: rota, rótulo, limites e lista colada só dentro das datas', () => {
+  const H = '2026-12-30';
+  assert.deepEqual(t.periodoDaRota({ ini: '2026-12-10', fim: '2026-12-15' }, H), { de: '2026-12-10', ate: '2026-12-15', rotulo: '10/12/2026 a 15/12/2026', arquivo: '2026-12-10-a-2026-12-15' });
+  assert.equal(t.periodoDaRota({ ini: '2026-01-01', fim: '2026-12-15' }, H).mes, '2026-11');
+  assert.equal(t.periodoDaRota({}, H).rotulo, 'novembro de 2026');
+  assert.equal(t.erroPeriodo('2026-10-01', '2026-12-31', H), '');
+  assert.match(t.erroPeriodo('2026-09-30', '2026-12-31', H), /92 dias/);
+  for (const [de, ate] of [['', '2026-12-01'], ['2026-12-02', '2026-12-01'], ['2027-01-02', '2027-01-03']]) assert.ok(t.erroPeriodo(de, ate, H));
+  const r = t.classificarLista(['10', '11'], [l('A', { dia: '2026-12-15' }), l('B', { nf: '11', dia: '2026-12-16' })], { de: '2026-12-10', ate: '2026-12-15', base: 'pedido' });
+  assert.deepEqual([r.marcar.map((x) => x.id), r.outroMes.map((x) => x.id)], [['A'], ['B']]);
 });

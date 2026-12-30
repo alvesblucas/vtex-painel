@@ -5,9 +5,9 @@ import { json } from '../_lib/resposta.js';
 
 export async function onRequestGet(context) {
   exigirConciliacao(context);
-  const mesAtual = hojeLocal(context.env).slice(0, 7);
-  const periodo = lerPeriodo(new URL(context.request.url), mesAtual);
+  const hoje = hojeLocal(context.env);
+  const periodo = lerPeriodo(new URL(context.request.url), hoje);
   const db = context.env.DB;
   const [dados, atualizado] = await Promise.all([resumo(db, periodo), atualizacao(db)]);
-  return json({ ...periodo, em_andamento: periodo.mes === mesAtual, ...dados, atualizado });
+  return json({ ...periodo, em_andamento: periodo.ate >= hoje, ...dados, atualizado });
 }

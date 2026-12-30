@@ -24,7 +24,7 @@ const conferidoTexto = (l) => (!l ? '' : l.mudou ? 'Mudou depois' : l.conferido 
 // marketplaces/transportadoras: linhas do mês nas duas visões (a segunda inclui o site); cancelados: marketplaces.
 export function abasDoExcel({ titulo, base, atualizado, resumo, avisos = [], marketplaces: comCancelados, transportadoras, cancelados }) {
   const marketplaces = comCancelados.filter((l) => !l.cancelado); // cancelado depois de conferido vai só na aba Cancelados
-  const notas = [titulo, `Mês pela ${base === 'nota' ? 'data da nota' : 'data do pedido'}. Dados lidos em ${atualizado}. Cancelados ficam fora das somas.`, ...avisos];
+  const notas = [titulo, `Período pela ${base === 'nota' ? 'data da nota' : 'data do pedido'}. Dados lidos em ${atualizado}. Cancelados ficam fora das somas.`, ...avisos];
   const doFrete = new Map(transportadoras.map((l) => [l.id, l]));
   const pronta = (l) => ({
     ...l, situacao: situacaoTexto(l), devolucao_texto: DEVOLUCAO[l.devolucao] ?? null, repasse: conferidoTexto(l),

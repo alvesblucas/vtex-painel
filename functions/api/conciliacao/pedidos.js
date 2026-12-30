@@ -7,7 +7,7 @@ import { json } from '../../_lib/resposta.js';
 export async function onRequestGet(context) {
   exigirConciliacao(context);
   const url = new URL(context.request.url);
-  const periodo = lerPeriodo(url, hojeLocal(context.env).slice(0, 7));
+  const periodo = lerPeriodo(url, hojeLocal(context.env));
   const visao = lerVisao(url.searchParams.get('visao'));
   const item = url.searchParams.get('item') ?? '';
   const pagina = url.searchParams.get('pagina') ?? '1';
