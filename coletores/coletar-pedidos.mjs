@@ -10,6 +10,7 @@ import { carregarConfig } from './config.mjs';
 import { chaveCliente, canalDe, linhasDoPedido } from './pedidos-regras.mjs';
 import { sqlValor, upsertSql, criarD1Rest, aplicarComRetentativa } from './d1.mjs';
 import { criarVtex } from './vtex.mjs';
+import { linhaConciliacao } from './conciliacao-regras.mjs';
 import { sqlAtualizarOpcoes } from '../functions/_lib/opcoes-sql.js';
 
 const DIA_MS = 86_400_000;
@@ -24,6 +25,12 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- datas ----------
 const somaDias = (dia, n) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * DIA_MS).toISOString().slice(0, 10);
 const inicioDoDia = (dia, fusoHoras) => Date.parse(`${dia}T00:00:00Z`) - fusoHoras * 3600e3;
+
+export function diasEntre(de, ate) {
+  const saida = [];
+  for (let d = de; d <= ate; d = somaDias(d, 1)) saida.push(d);
+  return saida;
+}
 
 export function hojeLocal(fusoHoras, agoraMs = Date.now()) {
   return new Date(agoraMs + fusoHoras * 3600e3).toISOString().slice(0, 10);
@@ -189,7 +196,47 @@ export function pedidoIgual(linha, antigo, itensAntigos = []) {
   return linha.itens.every((i) => porSku.has(i.sku) && mesmasColunas(i, porSku.get(i.sku)));
 }
 
-async function coletarDia(dia, deps) {
+// Nota, transportadora e devolução para a aba Conciliação, do mesmo pedido já aberto (nenhuma consulta a mais à OMS).
+// Bloco próprio: uma falha aqui vira aviso e não derruba a coleta dos pedidos.
+async function gravarConciliacao(dia, abertos, { d1, cfg, aplicar, agora, log, contador, segredos = [] }) {
+  try {
+    const antes = new Map((await d1.consulta('SELECT c.* FROM conciliacao c JOIN pedidos p ON p.id = c.pedido_id WHERE p.dia = ?', [dia])).map((r) => [r.pedido_id, r]));
+    const quando = agora();
+    const linhas = abertos.map((p) => linhaConciliacao(p, canalDe(p, cfg), cfg, quando))
+      .filter((l) => !antes.has(l.pedido_id) || !mesmasColunas(l, antes.get(l.pedido_id), ['atualizado']));
+    if (linhas.length) await aplicar(`${upsertSql('conciliacao', linhas, ['pedido_id'])};\n`);
+  } catch (e) {
+    contador.conciliacao = limparErro(e, segredos);
+    log(`Aviso: conciliação de ${dia} não gravada (${contador.conciliacao.split('\n')[0].slice(0, 120)}).`);
+  }
+}
+
+// Devolução e cancelamento aparecem depois dos 15 dias da janela: a cada execução, relê alguns dias mais antigos
+// (até 60 dias para trás), os nunca relidos e os relidos há mais tempo primeiro.
+export async function diasParaReler(d1, hoje, { janela = 15, ate = 60, porVez = 5 } = {}) {
+  const dias = Array.from({ length: Math.max(0, ate - janela) }, (_, i) => somaDias(hoje, -janela - i));
+  if (!dias.length) return [];
+  const feitos = new Map((await d1.consulta('SELECT dia, relido FROM conciliacao_dias WHERE dia >= ?', [dias.at(-1)])).map((r) => [r.dia, r.relido]));
+  return dias.sort((a, b) => (feitos.get(a) ?? '').localeCompare(feitos.get(b) ?? '') || b.localeCompare(a)).slice(0, porVez);
+}
+
+async function relerAntigos(hoje, deps) {
+  const d = completar(deps);
+  const dias = await diasParaReler(d.d1, hoje);
+  for (const dia of dias) {
+    // Marca a tentativa antes: um dia que sempre falha vai para o fim da fila e não trava os outros.
+    await d.d1.consulta('INSERT INTO conciliacao_dias (dia, relido) VALUES (?, ?) ON CONFLICT(dia) DO UPDATE SET relido = excluded.relido', [dia, d.agora()]);
+    try {
+      await coletarDia(dia, d);
+    } catch (e) {
+      d.contador.conciliacao = `dia ${dia}: ${limparErro(e, d.segredos)}`;
+      d.log(`Aviso: releitura de ${d.contador.conciliacao}`);
+    }
+  }
+  return dias.length;
+}
+
+export async function coletarDia(dia, deps) {
   const { vtex, d1, cfg, aplicar, agora, log } = deps;
   const de = inicioDoDia(dia, cfg.fusoHoras);
   const lista = await listarPedidos(vtex, de, de + DIA_MS, {}, dia);
@@ -209,6 +256,7 @@ async function coletarDia(dia, deps) {
     if (!pedidoIgual(linha, existentes.get(p.orderId), itensAntes.get(p.orderId))) linhas.push(linha);
   }
   if (linhas.length) await aplicar(sqlDoDia(linhas));
+  await gravarConciliacao(dia, abertos, deps);
   log(`${dia}: ${lista.length} na listagem, ${abertos.length} conferidos, ${linhas.length} gravados (mudaram), ${itens} itens`);
   return { pedidos: abertos.length, gravados: linhas.length, itens };
 }
@@ -345,13 +393,30 @@ export async function rodar({ dias = 15, meses = 0, hoje, prazo = Infinity, relo
   let ok = true;
 
   const janela = diasDaJanela(hoje, dias);
+  const contadorJanela = novoContador();
   try {
-    somar(janela.length, await coletarDias(janela, { ...base, contador: novoContador() }));
+    somar(janela.length, await coletarDias(janela, { ...base, contador: contadorJanela }));
   } catch (e) {
     ok = false;
     const erro = limparErro(e, segredos);
     logErro(`Janela de ${dias} dias falhou: ${erro}`);
     await registrarSemFalhar(base.d1, { fonte: 'pedidos', quando: base.agora(), ok: 0, registros: 0, erro }, logErro, segredos);
+  }
+
+  // Conciliação: relê dias antigos (menos na carga histórica) e registra a própria coleta (fonte interna: só a aba Conciliação mostra).
+  const contadorAntigos = novoContador();
+  let falhaAntigos = null;
+  if (ok) {
+    try {
+      const n = meses ? 0 : await relerAntigos(hoje, { ...base, contador: contadorAntigos });
+      if (n) log(`Conciliação: ${n} dias antigos relidos.`);
+    } catch (e) {
+      falhaAntigos = limparErro(e, segredos);
+      logErro(`Releitura dos dias antigos falhou: ${falhaAntigos}`);
+    }
+    const naoAbertos = (contadorJanela.naoAbertos ?? 0) + (contadorAntigos.naoAbertos ?? 0);
+    const erro = contadorJanela.conciliacao ?? contadorAntigos.conciliacao ?? falhaAntigos ?? (naoAbertos ? `${naoAbertos} pedidos não abriram` : null);
+    await registrarSemFalhar(base.d1, { fonte: 'interno:conciliacao', quando: base.agora(), ok: erro ? 0 : 1, registros: 0, erro: erro ?? null }, logErro, segredos);
   }
 
   if (meses) {

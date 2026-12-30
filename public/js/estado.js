@@ -7,6 +7,7 @@ export const ROTULOS_ABAS = {
   clientes: 'Clientes',
   estoque: 'Estoque',
   pedidos: 'Pedidos',
+  conciliacao: 'Conciliação',
   avaliacoes: 'Avaliações',
   precos: 'Preços e Outlet',
   saude: 'Saúde',
@@ -27,7 +28,7 @@ export const CMPS = { anterior: 'Período anterior', ano: 'Ano anterior', nenhum
 export const CMP_PADRAO = 'anterior';
 
 // Sub-abas por aba; a primeira é a padrão (não aparece no hash).
-export const SUBS = { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
+export const SUBS = { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], conciliacao: ['marketplaces', 'transportadoras'], estoque: ['comprar', 'pedido-feito', 'voltaram'] };
 
 // Mesma ordem de functions/_lib/filtros.js (o teste confere).
 export const LISTAS = ['origem', 'categoria', 'marca', 'pagamento', 'uf', 'cidade', 'entrega'];
@@ -96,7 +97,7 @@ export function lerHash(hash, hoje = hojeLocal()) {
   const subs = SUBS[aba];
   if (!subs) return { aba, filtros };
   const sub = subs.includes(subLida) ? subLida : subs[0];
-  return { aba, sub, filtros, ...(ehExpedicao(aba, sub) ? lerExpedicao(params) : {}) };
+  return { aba, sub, filtros, ...(ehExpedicao(aba, sub) ? lerExpedicao(params) : {}), ...(aba === 'conciliacao' ? lerConciliacao(params) : {}) };
 }
 
 // Pedidos › Expedição guarda na URL a etapa, o marketplace, "só com alerta" e o Modo TV (`tv=1`), para a TV
@@ -113,7 +114,17 @@ function lerExpedicao(params) {
   return r;
 }
 
-export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = '', alerta = false } = {}) {
+// Conciliação guarda na URL o mês, a base da data (`base=nota`) e o canal ou a transportadora aberta (`item`).
+function lerConciliacao(params) {
+  const r = {};
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(params.get('mes') ?? '')) r.mes = params.get('mes');
+  if (params.get('base') === 'nota') r.base = 'nota';
+  const item = (params.get('item') ?? '').trim();
+  if (item) r.item = item;
+  return r;
+}
+
+export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = '', alerta = false, mes = '', base = '', item = '' } = {}) {
   const params = new URLSearchParams();
   if (filtros.periodo === PERSONALIZADO) {
     params.append('de', filtros.de);
@@ -128,6 +139,11 @@ export function montarHash(aba, filtros, sub, { tv = false, etapa = '', mkt = ''
     if (mkt) params.append('mkt', mkt);
     if (alerta) params.append('alerta', '1');
     if (tv) params.append('tv', '1');
+  }
+  if (aba === 'conciliacao') {
+    if (mes) params.append('mes', mes);
+    if (base === 'nota') params.append('base', base);
+    if (item) params.append('item', item);
   }
   const q = params.toString();
   const subs = SUBS[aba];

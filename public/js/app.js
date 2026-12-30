@@ -8,7 +8,7 @@ import { avisoDados, carregando, dadosAte, erroCartao, esc, iniciais, pronto, ro
 
 const ABAS = ROTULOS_ABAS;
 const ADMIN = { usuarios: 'Usuários e permissões' };
-const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'estoque', 'pedidos', 'usuarios']);
+const IMPLEMENTADAS = new Set(['visao', 'vendas', 'clientes', 'estoque', 'pedidos', 'conciliacao', 'usuarios']);
 const ABAS_COM_FILTRO = ['visao', 'vendas', 'clientes', 'pedidos'];
 const LEGADO = '/legado/';
 // Linha abaixo do título de cada aba (vazio = sem subtítulo).
@@ -18,6 +18,7 @@ const SUBTITULOS = {
   clientes: 'Novos × recorrentes',
   estoque: 'Mais vendidos sem estoque no site e o que já foi pedido ao fornecedor',
   pedidos: 'Pedidos do site travados ou duplicados, o prazo dos marketplaces e o rastreio das entregas',
+  conciliacao: 'Fechamento do mês dos marketplaces e do frete por transportadora',
   usuarios: 'Pessoas, perfis e histórico de mudanças',
 };
 
@@ -246,6 +247,11 @@ async function rotear() {
     eu,
     aba: rota.aba,
     sub: rota.sub,
+    rota,
+    irPara: (extras) => {
+      const h = montarHash(rota.aba, rota.filtros, rota.sub, extras);
+      if (h !== window.location.hash) window.location.hash = h;
+    },
     rotulo: rotuloDe(rota.aba),
     filtros: rota.filtros,
     opcoes,

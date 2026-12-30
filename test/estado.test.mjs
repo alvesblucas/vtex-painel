@@ -133,7 +133,7 @@ test('textoSelo: vazio no zero ou inválido, 99+ acima de 99', () => {
 });
 
 test('sub-abas: lerHash lê #aba/sub e cai na primeira quando falta ou é inválida', () => {
-  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
+  assert.deepEqual(SUBS, { pedidos: ['site', 'marketplaces', 'expedicao', 'rastreio', 'historico'], conciliacao: ['marketplaces', 'transportadoras'], estoque: ['comprar', 'pedido-feito', 'voltaram'] });
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).sub, 'pedido-feito');
   assert.equal(lerHash('#estoque/pedido-feito', HOJE).aba, 'estoque');
   assert.equal(lerHash('#pedidos', HOJE).sub, 'site');
@@ -185,4 +185,13 @@ test('Expedição: filtros (etapa, marketplace, alerta) no hash, só nessa sub-a
   assert.equal(montarHash('pedidos', padrao.filtros, 'expedicao', { etapa: 'pendentes', mkt: '', alerta: false }), '#pedidos/expedicao');
   assert.equal('mkt' in lerHash('#pedidos/marketplaces?mkt=Magalu', '2026-12-15'), false);
   assert.equal(montarHash('pedidos', padrao.filtros, 'rastreio', { etapa: 'aguardando', mkt: 'X', alerta: true }), '#pedidos/rastreio');
+});
+
+test('conciliação: mês, base e item vão e voltam pela URL; valor inválido é ignorado', () => {
+  const h = montarHash('conciliacao', filtrosPadrao(HOJE), 'transportadoras', { mes: '2026-12', base: 'nota', item: 'Entrega pelo canal · Loja & Cia' });
+  const l = lerHash(h, HOJE);
+  assert.deepEqual([l.aba, l.sub, l.mes, l.base, l.item], ['conciliacao', 'transportadoras', '2026-12', 'nota', 'Entrega pelo canal · Loja & Cia']);
+  const r = lerHash('#conciliacao?mes=2026-13&base=x', HOJE);
+  assert.deepEqual([r.sub, r.mes, r.base, r.item], ['marketplaces', undefined, undefined, undefined]);
+  assert.equal(lerHash('#vendas?mes=2026-12', HOJE).mes, undefined);
 });
